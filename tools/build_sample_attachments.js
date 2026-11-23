@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Adds FICTIONAL demo attachments (pictures + Outlook emails) to the "Self Assessment" sample workbooks, so the Evidence viewer has something to show.
    Pictures are drawn here from SVG; emails are built with tools/make_msg.js. Nothing real is involved.
-   usage:  NODE_PATH=$(npm root -g) node tools/build_sample_attachments.js      (then: node tools/build_sample_js.js)
+   usage:  NODE_PATH=$(npm root -g) node tools/build_sample_attachments.js
    Safe to re-run: files that already contain attachments are skipped. */
 "use strict";
 const fs = require("fs"), path = require("path");

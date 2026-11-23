@@ -1,6 +1,7 @@
 // End-to-end smoke tests: the real app in real Chromium, served by tools/serve.js (see playwright.config.js).
 // Helpers in tools/qa_harness.js (QA.sweep, QA.variant, ...) are injected into the page; QA agents can reuse them.
 const { test, expect } = require('@playwright/test');
+const { useFolderInput, loadSample } = require('../helpers/e2e.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,9 +13,11 @@ async function openApp(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
+  await useFolderInput(page);
   await page.goto('/index.html');
   await page.waitForSelector('.nav-item');
-  await page.waitForFunction(() => window.ATS && ATS.hasData() && document.querySelector('#view-programme').innerText.length > 50);
+  await loadSample(page);
+  await page.waitForFunction(() => document.querySelector('#view-programme').innerText.length > 50);
   return errors;
 }
 const inject = (page) => page.addScriptTag({ content: HARNESS });
@@ -24,11 +27,11 @@ const go = async (page, view, title) => {
   await expect(page.locator('#view-' + view)).toBeVisible();
 };
 
-test('app loads from the server with the five sample portfolios and no page errors', async ({ page }) => {
+test('app loads empty, then the sample folder loads the five sample portfolios, with no page errors', async ({ page }) => {
   const errors = await openApp(page);
   await expect(page).toHaveTitle(/ATS Program/);
   expect(await page.evaluate(() => ATS.portfolioNames())).toEqual(PORTFOLIOS);
-  await expect(page.locator('#program-status')).toContainText('Demo data loaded');
+  await expect(page.locator('#program-status')).toContainText('ATS_Program_SAMPLE');
   // the portfolio picker (visible on the single-portfolio sections) lists all five
   await go(page, 'monthly', 'Monthly Council');
   await expect(page.locator('#portfolio-select option')).toHaveText(PORTFOLIOS);
@@ -147,5 +150,28 @@ test('a portfolio without a POAP says so instead of breaking', async ({ page }) 
   await page.selectOption('#portfolio-select', 'VAT');
   await go(page, 'poap', 'POAP — Plan on a Page');
   await expect(page.locator('#view-poap')).toContainText('No POAP for VAT');
+  expect(errors).toEqual([]);
+});
+
+test('first visit shows no data, no demo button, and offers the sample zip; stale demo data from an older version is dropped', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/index.html');
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  expect(await page.evaluate(() => typeof window.ATS_SAMPLE)).toBe('undefined');
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
+  await expect(page.locator('[data-load="sample"]')).toHaveCount(0);
+  await expect(page.locator('a[href="samples/ATS_Program_SAMPLE.zip"]')).toBeVisible();
+  // an older version saved demo data in the browser: it must not come back
+  await page.evaluate(async () => {
+    await ATS.loadPersisted();
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('ats-handles', 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    await new Promise((res) => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').put({ ver: ATS.VER, portfolios: { Demo: {} }, order: ['Demo'], current: 'Demo', meta: { source: 'sample' } }, 'program'); t.oncomplete = res; });
+  });
+  await page.reload();
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
   expect(errors).toEqual([]);
 });

@@ -116,7 +116,7 @@
     const files = (meta.files || []).map((f) => `<span class="chip green">${esc(f.kind.toUpperCase())}</span> ${esc(f.name)} <span class="sx-dim">— ${esc(f.note || "")}</span>`).join("<br>");
     const left = `<div class="sx-stats">${U.stat(d.snapshots.length, "Weekly snapshots")}${U.stat(d.defects.length, "Defects")}${U.stat(d.tsrs.length, "TSRs")}${U.stat(d.milestones.length, "Milestones")}${U.stat(d.readiness.length, "Readiness rows")}</div>
       <div class="sx-panel"><h5>Data checks <span class="tag">${q.length ? q.length + " to review" : "all clear"}</span></h5>${q.length ? `<ul class="sx-quality">${q.map((x) => `<li><b>${esc(x.sheet)}</b> — ${esc(x.msg)}</li>`).join("")}</ul>` : '<p>No problems found in the workbook. Dates, statuses and counts are consistent.</p>'}</div>
-      <div class="sx-panel"><h5>Loaded files</h5><p>${files || "Built-in demo data"}</p><p style="margin-top:8px" class="sx-dim">Loaded ${meta.loadedAt ? new Date(meta.loadedAt).toLocaleString() : "—"} · Source: ${esc(meta.source === "sample" ? "built-in demo" : meta.source)}</p></div>`;
+      <div class="sx-panel"><h5>Loaded files</h5><p>${files || "—"}</p><p style="margin-top:8px" class="sx-dim">Loaded ${meta.loadedAt ? new Date(meta.loadedAt).toLocaleString() : "—"} · Source: ${esc(meta.source || "—")}</p></div>`;
     return { html: U.slide({ id: env.prefix + "slide-checks", eyebrow: "Appendix", title: "Data Quality & Provenance", sub: "Why you can trust the numbers", left, single: true, foot: "Checks run every time data is loaded" }), draw() {} };
   };
 
@@ -221,7 +221,8 @@
     return `<div class="card card-pad sx-load-card">
       <div class="sx-eyebrow">${ATS.dom.esc(title || "ATS")}</div><h2 style="margin:6px 0 8px">Load your program data</h2>
       <p class="text-sub" style="line-height:1.6;margin:0">Pick the folder that holds your <b>ATS_Weekly_Data.xlsx</b>, <b>ATS_POAP.xlsx</b> and <b>ATS RAID Log.xlsx</b>. Everything is read locally on this machine — nothing is uploaded.</p>
-      <div class="row"><button class="btn btn-primary" data-load="folder">Load program folder</button><button class="btn btn-outline" data-load="files">Choose files…</button>${window.ATS_SAMPLE ? '<button class="btn btn-outline" data-load="sample">Use sample data</button>' : ""}</div></div>`;
+      <div class="row"><button class="btn btn-primary" data-load="folder">Load program folder</button><button class="btn btn-outline" data-load="files">Choose files…</button></div>
+      <p class="text-sub" style="margin:14px 0 0;font-size:13px">Just want to look around? <a href="samples/ATS_Program_SAMPLE.zip" download>Download the fictional sample data</a> (a zip), unzip it, then choose the unzipped <b>ATS_Program_SAMPLE</b> folder above.</p></div>`;
   };
   ATS.wireEmptyCard = function (rootEl) {
     rootEl.querySelectorAll("[data-load]").forEach((b) => (b.onclick = () => ATS.shell.load(b.dataset.load)));

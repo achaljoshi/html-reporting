@@ -13,7 +13,7 @@ const list = (base, rel) => {
 };
 test('public/ is in sync with the app sources (run `npm run pages` if this fails)', () => {
   const src = INCLUDE.flatMap((i) => list(root, i)).sort();
-  const pub = list(path.join(root, 'public'), '.').map((f) => f.replace(/^\.[\\/]/, '')).filter((f) => f !== '.nojekyll').sort();
+  const pub = list(path.join(root, 'public'), '.').map((f) => f.replace(/^\.[\\/]/, '')).filter((f) => f !== '.nojekyll' && f !== 'samples/ATS_Program_SAMPLE.zip').sort();
   assert.deepStrictEqual(pub, src, 'file list differs');
   const stale = src.filter((f) => !fs.readFileSync(path.join(root, f)).equals(fs.readFileSync(path.join(root, 'public', f))));
   assert.deepStrictEqual(stale, [], 'stale files in public/');

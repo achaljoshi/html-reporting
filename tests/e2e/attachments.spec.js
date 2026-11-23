@@ -1,13 +1,15 @@
 // Pictures and Outlook emails embedded in the demo workbooks: chips next to the notes, the Evidence viewer, the library page.
 const { test, expect } = require('@playwright/test');
+const { useFolderInput, loadSample } = require('../helpers/e2e.js');
 
 async function open(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   // the sandboxed email frame blocks scripts on purpose; Playwright's own injected helper script triggers this message, the page does not
   page.on('console', (m) => { if (m.type() === 'error' && !/Blocked script execution in 'about:srcdoc'/.test(m.text())) errors.push('console.error: ' + m.text()); });
+  await useFolderInput(page);
   await page.goto('/index.html');
-  await page.waitForFunction(() => window.ATS && ATS.hasData());
+  await loadSample(page);
   await page.evaluate(() => ATS.setPortfolio('Self Assessment'));
   return errors;
 }

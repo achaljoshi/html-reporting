@@ -7,6 +7,11 @@ const INCLUDE = ['index.html', 'assets', 'templates', 'docs', 'README.md'];   //
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 for (const item of INCLUDE) fs.cpSync(path.join(root, item), path.join(out, item), { recursive: true });
+// The app has no built-in demo data. The fictional sample portfolios are offered as one zip the user can download and load.
+const sampleDir = path.join(root, 'samples');
+fs.mkdirSync(path.join(out, 'samples'), { recursive: true });
+try { require('child_process').execFileSync('zip', ['-qrX', path.join(out, 'samples', 'ATS_Program_SAMPLE.zip'), 'ATS_Program_SAMPLE'], { cwd: sampleDir }); }
+catch (e) { console.warn('warning: could not create samples/ATS_Program_SAMPLE.zip (zip not installed); the sample download link will not work'); }
 fs.writeFileSync(path.join(out, '.nojekyll'), '');
 // every local file index.html loads must be in the output, or the site would be half-broken
 const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');

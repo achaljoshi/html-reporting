@@ -85,7 +85,7 @@
     const head = names.length ? `<div class="side-file ok" style="color:#fff;font-weight:700;margin-bottom:2px">${names.length} portfolio${names.length === 1 ? "" : "s"} loaded</div>${st.current && current !== "programme" ? `<div class="side-file" style="margin-bottom:4px">Showing: <b style="color:#dbe6ff">${esc(st.current)}</b></div>` : ""}` : "";
     $("#side-files").innerHTML = head + (names.length && current !== "programme" ? files.map(([key, label]) => `<div class="side-file ${st[key] ? "ok" : ""}"><i></i>${esc(label)}</div>`).join("") : "");
     const when = meta.loadedAt ? new Date(meta.loadedAt).toLocaleString() : "";
-    $("#program-status").innerHTML = meta.source === "sample" ? "Demo data loaded — use <b>Load program folder</b> for your own." : meta.source === "folder" ? `Folder <b>${esc(meta.label || "")}</b><br>Loaded ${esc(when)}` : "No data loaded yet.";
+    $("#program-status").innerHTML = meta.source === "folder" ? `Folder <b>${esc(meta.label || "")}</b><br>Loaded ${esc(when)}` : "No data loaded yet.";
   }
 
   // ------------------------------------------------------------------ loading
@@ -93,7 +93,6 @@
     return report.map((r) => `${r.kind === "ignored" ? "–" : r.kind === "error" ? "✗" : "✓"} ${r.dir ? r.dir + "/" : ""}${r.name}${r.note ? " — " + r.note : ""}`).join("\n");
   }
   shell.load = async function (kind) {
-    if (kind === "sample") { ATS.useSample(); ATS.toast("Sample data loaded", "ok"); return; }
     ATS.toast("Reading workbooks…");
     const res = kind === "files" ? await ATS.pickFiles() : kind === "refresh" ? await ATS.resync() : await ATS.pickFolder();
     if (res.cancelled) return;
@@ -118,8 +117,7 @@
     ATS.on("data", () => { poapMounted = false; shell.render(); });
     ATS.on("portfolio", () => { poapMounted = false; shell.render(); });
 
-    const had = await ATS.loadPersisted();
-    if (!had || ATS.store.meta.source === "sample") ATS.useSample();
+    await ATS.loadPersisted();
     let start = "programme";
     try { start = sessionStorage.getItem("ats_last_view") || "programme"; } catch (e) {}
     if (ATS.portfolioNames().length === 1 && start === "programme") start = "monthly";
