@@ -11,6 +11,8 @@
     monthly: { title: "Monthly Council", crumb: "Unified quality council pack — arrow keys move between pages", mod: () => ATS.monthly, portfolioPicker: true },
     weekly: { title: "Weekly Report", crumb: "Weekly delivery & quality report — same data, sliced by week", mod: () => ATS.weekly, portfolioPicker: true },
     poap: { title: "POAP — Plan on a Page", crumb: "Interactive programme roadmap for the selected portfolio", portfolioPicker: true },
+    tests: { title: "Test Management", crumb: "Test cases and their status from Jira, with automation — click anything to drill in", mod: () => ATS.testsPage, portfolioPicker: false, noExport: true },
+    settings: { title: "Settings", crumb: "SharePoint folder, Jira and Confluence connections, and test mapping", mod: () => ATS.settingsPage, portfolioPicker: false, noExport: true },
   };
   let current = "programme";
   let poapMounted = false, poapFor = null;
@@ -74,6 +76,7 @@
     const wrap = $("#portfolio-wrap"), sel = $("#portfolio-select");
     const show = names.length > 0 && SECTIONS[current].portfolioPicker;
     wrap.style.display = show ? "inline-flex" : "none";
+    if (!document.body.classList.contains("present-mode")) { $("#btn-pdf").style.display = $("#btn-present").style.display = SECTIONS[current].noExport ? "none" : ""; }
     if (show) {
       sel.innerHTML = names.map((n) => `<option value="${esc(n)}" ${n === st.current ? "selected" : ""}>${esc(n)}</option>`).join("");
       sel.disabled = names.length < 2;
@@ -102,6 +105,7 @@
       return;
     }
     const n = (res.portfolios || []).length;
+    if (!n && res.tests) { ATS.toast("Loaded test management data. Open Test Management to see it.", "ok"); return; }
     ATS.toast(`Loaded ${n} portfolio${n === 1 ? "" : "s"}: ${res.portfolios.slice(0, 4).join(", ")}${n > 4 ? "…" : ""}`, "ok");
     if (res.unused && res.unused.length) setTimeout(() => ATS.toast(`${res.unused.length} workbook(s) were not used because another file was chosen for the same portfolio (the most recently saved): ${res.unused.slice(0, 3).join(", ")}${res.unused.length > 3 ? "…" : ""}`), 1800);
   };
@@ -118,6 +122,7 @@
     ATS.on("portfolio", () => { poapMounted = false; shell.render(); });
 
     await ATS.loadPersisted();
+    await ATS.tests.restore();                                   // test cases from an earlier Jira pull / import
     let start = "programme";
     try { start = sessionStorage.getItem("ats_last_view") || "programme"; } catch (e) {}
     if (ATS.portfolioNames().length === 1 && start === "programme") start = "monthly";

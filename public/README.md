@@ -199,3 +199,10 @@ Put a screenshot (*Insert → Pictures*) or an email (*Insert → Object → Cre
 
 * How it works: `assets/js/attachments.js` reads the `.xlsx` package (floating pictures, embedded objects, pictures placed in cells) and an Outlook `.msg` reader; `assets/js/attachments-ui.js` is the viewer; `tools/xlsx_embed.js` and `tools/make_msg.js` build test/demo files; `tools/build_sample_attachments.js` adds the fictional demo attachments to the *Self Assessment* sample.
 * Limits: objects inserted as *links* (not embedded) are not stored in the workbook and cannot be shown; an email nested inside an email can be viewed and saved as `.eml` but not as `.msg`; Windows metafile previews (`.emf`) are downloadable only.
+
+## 14. Settings, Jira / Confluence and Test Management
+* **Settings** (sidebar → Setup): the SharePoint folder your Excel files live in (with the steps for clients), the Jira and Confluence connections (token typed in the browser, optional "remember"), and how Jira issues map to portfolios, topics, status and automation.
+* **Test Management** (sidebar → Quality): **Pull from Jira** reads your test cases and their status, then shows clickable charts (status, topic, portfolio, priority, trend), an execution heat-map and an Automation section. Every click shows the number of matching test cases and lists them.
+* Optional: feed the counts into the Weekly Report / Monthly Council *Test Execution Progress* KPI (Settings → Test mapping).
+* Clients need no Jira access: **Export snapshot** writes `ATS_Test_Management.xlsx`; keep it in the shared folder and it loads with the rest.
+* Full guide, including what to ask your Jira admin if the browser is blocked (CORS): `docs/SETTINGS_AND_TEST_MANAGEMENT.md`. Try it without Jira: `node tools/mock_jira.js`.

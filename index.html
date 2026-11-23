@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="assets/css/sections.css">
 <link rel="stylesheet" href="assets/css/poap.css">
 <link rel="stylesheet" href="assets/css/attachments.css">
+<link rel="stylesheet" href="assets/css/testmgmt.css">
 </head>
 <body>
 
@@ -43,6 +44,16 @@
       <button class="nav-item" data-view="poap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h10M3 12h14M3 18h8"/><rect x="13" y="4" width="8" height="4" rx="1"/><rect x="17" y="10" width="4" height="4" rx="1"/><rect x="11" y="16" width="8" height="4" rx="1"/></svg>
         POAP — Plan on a Page
+      </button>
+      <div class="side-group">Quality</div>
+      <button class="nav-item" data-view="tests">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V7a2 2 0 012-2h9"/></svg>
+        Test Management
+      </button>
+      <div class="side-group">Setup</div>
+      <button class="nav-item" data-view="settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+        Settings
       </button>
     </nav>
 
@@ -88,6 +99,8 @@
       <section class="view" id="view-monthly"></section>
       <section class="view" id="view-weekly"></section>
       <section class="view" id="view-poap"></section>
+      <section class="view" id="view-tests"></section>
+      <section class="view" id="view-settings"></section>
     </main>
   </div>
 </div>
@@ -98,6 +111,9 @@
 <script src="assets/lib/pptxgen.bundle.js"></script>
 <script src="assets/lib/jspdf.umd.min.js"></script>
 <script src="assets/js/core.js"></script>
+<script src="assets/js/settings.js"></script>
+<script src="assets/js/atlassian.js"></script>
+<script src="assets/js/tests-data.js"></script>
 <script src="assets/js/kpi-data.js"></script>
 <script src="assets/js/raid.js"></script>
 <script src="assets/js/attachments.js"></script>
@@ -106,6 +122,8 @@
 <script src="assets/js/raid-pages.js"></script>
 <script src="assets/js/council.js"></script>
 <script src="assets/js/attachments-ui.js"></script>
+<script src="assets/js/tests-page.js"></script>
+<script src="assets/js/settings-page.js"></script>
 <script src="assets/js/monthly.js"></script>
 <script src="assets/js/weekly.js"></script>
 <script src="assets/js/programme.js"></script>

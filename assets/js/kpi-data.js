@@ -629,6 +629,7 @@
     const prevRows = latestTopicRows(data, ctx.prevEnd); const pt = sum(prevRows); pt.executed = pt.passed + pt.failed;
     r.detail = { total: t, prevTotal: pt, execPct, passRate, blockedShare, rows: rows.sort((a, b) => b.planned - a.planned), series };
     r.highlights.push(`${N.int(t.executed)} of ${N.int(t.planned)} test cases executed (${pctS(execPct)}): ${N.int(t.passed)} passed, ${N.int(t.failed)} failed${passRate != null ? ` (${pctS(passRate)} pass rate)` : ""}; ${N.int(t.blocked)} blocked.`);
+    const jira = rows.filter((x) => x.source === "jira"); if (jira.length) r.highlights.push(`Test counts for ${jira.length} topic${jira.length === 1 ? "" : "s"} come from Jira (latest pull for the week ending ${D.fmt(jira.reduce((m, x) => (x.weekEnding > m ? x.weekEnding : m), ""))}).`);
     const d = t.executed - pt.executed; if (d > 0) r.highlights.push(`${N.int(d)} additional test cases executed since the previous period.`);
     if (t.blocked > 0) r.concern.push(`${N.int(t.blocked)} test cases (${pctS(blockedShare)} of plan) are blocked${data.defects.filter((x) => !x.resolved).length ? " by open defects and dependencies" : ""}.`);
     r.exec = `Execution is ${pctS(execPct)} complete with a ${passRate != null ? pctS(passRate) : "—"} pass rate; ${t.blocked ? `${N.int(t.blocked)} blocked test cases are the main drag on progress.` : "no blockers are impacting execution."}`;

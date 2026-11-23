@@ -383,12 +383,13 @@
   ATS.loadFiles = async function (files, label, opts) {
     opts = opts || {};
     const xl = Array.from(files).filter((f) => /\.xlsx?$/i.test(f.name) && !f.name.startsWith("~$"));
-    const items = [], report = [];
+    const items = [], report = [], snaps = [];
     for (const f of xl) {
       try {
         const buf = await readBuffer(f);
         const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
         let kind = null;
+        if (ATS.tests && ATS.tests.detect(wb)) { snaps.push({ f, parsed: ATS.tests.parse(wb) }); report.push({ name: f.name, kind: "tests", dir: dirOf(f), note: `Test management snapshot · ${snaps[snaps.length - 1].parsed.cases.length} test cases` }); continue; }
         if (ATS.kpi && ATS.kpi.detect(wb)) kind = "kpi";
         else if (ATS.poap && ATS.poap.detect && ATS.poap.detect(wb)) kind = "poap";
         else if (ATS.raid && ATS.raid.detect(wb)) kind = "raid";
@@ -405,8 +406,9 @@
       }
     }
     // ignore empty blank templates when a real workbook of the same kind exists anywhere
+    if (snaps.length) { snaps.sort((a, b) => (b.f.lastModified || 0) - (a.f.lastModified || 0)); ATS.tests.adoptSnapshot(snaps[0].parsed); }   // the newest snapshot file wins
     const groups = ATS.groupPortfolios(items);
-    if (!groups.length) return { ok: false, report };
+    if (!groups.length) return snaps.length ? { ok: true, report, unused: [], portfolios: [], tests: true } : { ok: false, report };
     let list = groups;
     if (opts.merge && ATS.store.order.length && ATS.store.meta.source !== "sample") { // (demo data is never merged with real files)
       // "choose files": merge into what is already loaded (replace same-named portfolios, keep the rest)

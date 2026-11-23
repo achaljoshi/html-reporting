@@ -1,0 +1,202 @@
+// Settings (SharePoint / Jira / Confluence / mapping) and the Test Management page, against a local pretend Jira.
+const { test, expect } = require('@playwright/test');
+const { useFolderInput, loadSample } = require('../helpers/e2e.js');
+const { createServer } = require('../../tools/mock_jira.js');
+
+async function open(page) {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|CORS/.test(m.text())) errors.push('console.error: ' + m.text()); });
+  await useFolderInput(page);
+  await page.goto('/index.html');
+  await page.waitForSelector('.nav-item');
+  return errors;
+}
+const nav = (page, view) => page.locator('.nav-item[data-view="' + view + '"]').click();
+async function configureJira(page, base, token) {
+  await nav(page, 'settings');
+  await page.fill('[data-path="jira.baseUrl"]', base);
+  await page.fill('[data-secret="jira"]', token);
+  await page.fill('[data-path="jira.jql"]', 'project in (CB, CDS, PAYE, SA, VAT) AND issuetype = Test');
+  await page.fill('[data-path="tests.portfolioMap"]', 'CB = Child Benefit\nCDS = Customs Declaration Service\nPAYE = PAYE\nSA = Self Assessment\nVAT = VAT');
+}
+let mock, base;
+test.beforeAll(async () => { mock = createServer({ token: 'good-token' }); base = 'http://127.0.0.1:' + (await mock.listen(0)); });
+test.afterAll(async () => { await mock.close(); });
+
+test('sidebar offers Test Management and Settings; first visit is empty and points at Settings', async ({ page }) => {
+  const errors = await open(page);
+  await expect(page.locator('.nav-item[data-view="tests"]')).toBeVisible();
+  await expect(page.locator('.nav-item[data-view="settings"]')).toBeVisible();
+  await nav(page, 'tests');
+  await expect(page.locator('#tm-body')).toContainText('No test cases yet');
+  await page.locator('#tm-body [data-act="settings"]').click();
+  await expect(page.locator('#view-title')).toHaveText('Settings');
+  await expect(page.locator('#btn-pdf')).toBeHidden();
+  await nav(page, 'monthly');
+  await expect(page.locator('#btn-pdf')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Settings: connection test, field discovery, Confluence test; the token is never written to local storage unless remembered', async ({ page }) => {
+  const errors = await open(page);
+  await configureJira(page, base, 'good-token');
+  await page.fill('[data-path="confluence.baseUrl"]', base);
+  await page.fill('[data-secret="confluence"]', 'good-token');
+  await page.fill('[data-path="confluence.spaceKey"]', 'ATS');
+  await page.locator('[data-act="jira-test"]').click();
+  await expect(page.locator('#st-jira .st-res.ok')).toContainText('Signed in as Test User');
+  await page.locator('[data-act="jira-fields"]').click();
+  await expect(page.locator('#st-jira .st-res.ok')).toContainText('Found 3 fields');
+  await page.locator('[data-act="conf-test"]').click();
+  await expect(page.locator('#st-confluence .st-res.ok')).toContainText('ATS Test Space');
+  const ls = await page.evaluate(() => JSON.stringify(Object.assign({}, localStorage)));
+  expect(ls).toContain('127.0.0.1');
+  expect(ls).not.toContain('good-token');
+  // wrong token explains itself
+  await page.fill('[data-secret="jira"]', 'bad');
+  await page.locator('[data-act="jira-test"]').click();
+  await expect(page.locator('#st-jira .st-res.bad')).toContainText('Token rejected');
+  // settings survive a reload
+  await page.reload(); await page.waitForSelector('.nav-item'); await nav(page, 'settings');
+  await expect(page.locator('[data-path="jira.baseUrl"]')).toHaveValue(base);
+  // remembering the token is opt-in
+  await page.fill('[data-secret="jira"]', 'good-token');
+  await page.locator('[data-path="jira.remember"]').check();
+  expect(await page.evaluate(() => JSON.stringify(Object.assign({}, localStorage)))).toContain('good-token');
+  await page.locator('[data-path="jira.remember"]').uncheck();
+  expect(await page.evaluate(() => JSON.stringify(Object.assign({}, localStorage)))).not.toContain('good-token');
+  expect(errors).toEqual([]);
+});
+
+test('a Jira that blocks the browser (no CORS) gets a plain-English explanation with the fix', async ({ page }) => {
+  const blocked = createServer({ token: 'good-token', cors: false }), b = 'http://127.0.0.1:' + (await blocked.listen(0));
+  try {
+    await open(page);
+    await configureJira(page, b, 'good-token');
+    await page.locator('[data-act="jira-test"]').click();
+    const res = page.locator('#st-jira .st-res.bad');
+    await expect(res).toContainText('Could not reach the server');
+    await expect(res).toContainText('CORS');
+    await expect(res).toContainText('Connector URL');
+  } finally { await blocked.close(); }
+});
+
+test('pull from Jira: tiles, drill-down count, chart click, mapping, snapshot export', async ({ page }) => {
+  const errors = await open(page);
+  await configureJira(page, base, 'good-token');
+  await nav(page, 'tests');
+  await page.locator('#tm-pull').click();
+  await expect(page.locator('#tm-sub')).toContainText('420 test cases');
+  await expect(page.locator('.tm-tile').first()).toContainText('420');
+  const counts = await page.evaluate(() => { const n = ATS.tests.count(ATS.tests.state.cases); return { passed: n.passed, failed: n.failed, automated: n.automated }; });
+  // a tile drills in
+  await page.locator('.tm-tile[data-filter*="failed"]').click();
+  await expect(page.locator('#tm-drill .tm-bignum b')).toHaveText(String(counts.failed));
+  await expect(page.locator('#tm-drill .tm-chip')).toContainText('Failed');
+  await page.locator('#tm-drill [data-act="clear"]').click();
+  await expect(page.locator('#tm-drill')).toContainText('Click any tile');
+  // a chart slice drills in: click the middle of the first doughnut slice (Passed)
+  const pt = await page.evaluate(() => { const ch = Chart.getChart('tm-c-status'), el = ch.getDatasetMeta(0).data[0], r = ch.canvas.getBoundingClientRect(), p = el.tooltipPosition(); return { x: r.left + p.x, y: r.top + p.y }; });
+  await page.mouse.click(pt.x, pt.y);
+  await expect(page.locator('#tm-drill .tm-bignum b')).toHaveText(String(counts.passed));
+  // a stacked bar segment drills into topic + status (let the smooth scroll from the last click settle first)
+  await page.locator('#tm-c-topic').scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+  const bar = await page.evaluate(() => { const ch = Chart.getChart('tm-c-topic'), meta = ch.getDatasetMeta(0), el = meta.data[0], r = ch.canvas.getBoundingClientRect(), p = el.tooltipPosition(); return { x: r.left + p.x, y: r.top + p.y, topic: ch.data.labels[0] }; });
+  await page.mouse.click(bar.x, bar.y);
+  await expect(page.locator('#tm-drill .tm-chip').first()).toContainText(bar.topic);
+  // automation section and its candidates list
+  await page.locator('[data-tab="automation"]').click();
+  await expect(page.locator('.tm-tiles')).toContainText('Automation candidates');
+  await expect(page.locator('#tm-body')).toContainText('Next to automate');
+  await page.locator('.tm-tile[data-filter*="automated"]').click();
+  await expect(page.locator('#tm-drill .tm-bignum b')).toHaveText(String(counts.automated));
+  // execution heat-map cell
+  await page.locator('[data-tab="execution"]').click();
+  await page.locator('.tm-cell.on').first().click();
+  await expect(page.locator('#tm-drill .tm-chip').first()).toBeVisible();
+  // test cases tab: search + CSV
+  await page.locator('[data-tab="cases"]').click();
+  await page.fill('#tm-q', 'CDS-1');
+  await expect(page.locator('.tm-count b')).not.toHaveText('420');
+  const dl = page.waitForEvent('download');
+  await page.locator('#tm-body [data-act="csv"]').click();
+  expect((await dl).suggestedFilename()).toBe('ATS_test_cases.csv');
+  // unknown workflow status is flagged in Settings and can be mapped; counts update at once
+  await nav(page, 'settings');
+  const row = page.locator('.st-map tr', { hasText: 'Awaiting Data' });
+  await expect(row).toContainText('not mapped');
+  const before = await page.evaluate(() => ATS.tests.count(ATS.tests.state.cases).blocked);
+  await row.locator('select').selectOption('blocked');
+  await expect(page.locator('.st-map tr', { hasText: 'Awaiting Data' })).not.toContainText('not mapped');
+  expect(await page.evaluate(() => ATS.tests.count(ATS.tests.state.cases).blocked)).toBeGreaterThan(before);
+  // export snapshot
+  await nav(page, 'tests');
+  const dl2 = page.waitForEvent('download');
+  await page.locator('#tm-export').click();
+  expect((await dl2).suggestedFilename()).toBe('ATS_Test_Management.xlsx');
+  // data and history survive a reload
+  await page.reload(); await page.waitForSelector('.nav-item'); await nav(page, 'tests');
+  await expect(page.locator('#tm-sub')).toContainText('420 test cases');
+  expect(errors).toEqual([]);
+});
+
+test('a snapshot in the program folder loads with the portfolios; switching on the feed puts Jira counts into the Weekly KPI', async ({ page }) => {
+  const errors = await open(page);
+  await loadSample(page);
+  expect(await page.evaluate(() => ATS.tests.state.cases.length)).toBe(420);
+  expect(await page.evaluate(() => ATS.tests.state.source)).toBe('snapshot');
+  const exec = () => page.evaluate(() => { const k = ATS.store.portfolios['PAYE'].kpi, r = ATS.kpi.computeAll(k, ATS.kpi.weekPeriod('2026-10-02'), { today: '2026-12-31' }).byKey.execution; return { pos: r.position, jira: r.highlights.some((h) => /come from Jira/.test(h)) }; });
+  const before = await exec();
+  expect(before.jira).toBe(false);
+  await nav(page, 'settings');
+  await page.locator('[data-path="tests.feedKpi"]').check();
+  await expect(page.locator('#st-mapping')).toContainText('Will feed');
+  const after = await exec();
+  expect(after.jira).toBe(true);
+  expect(after.pos).not.toBe(before.pos);
+  // the Weekly Report page for that portfolio shows it too
+  await page.evaluate(() => ATS.setPortfolio('PAYE'));
+  await nav(page, 'weekly');
+  await page.locator('#w-rail button[data-page="execution"]').click();
+  await expect(page.locator('#view-weekly')).toContainText('come from Jira');
+  await nav(page, 'settings');
+  await page.locator('[data-path="tests.feedKpi"]').uncheck();
+  expect((await exec()).jira).toBe(false);
+  expect(errors).toEqual([]);
+});
+
+test('Import file: a Jira CSV export loads; hostile text in a summary is shown as text and cannot run', async ({ page }) => {
+  const errors = await open(page);
+  await nav(page, 'tests');
+  const csv = 'Summary,Issue key,Status,Priority,Labels,Component/s,Assignee\n"<img src=x onerror=window.__pwn=1>",ABC-1,Passed,High,automated,"<b>Claims</b>",Alex\nNormal test,ABC-2,Failed,Low,,Claims,Sam\n';
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#tm-import').click();
+  await (await chooser).setFiles({ name: 'jira_export.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.locator('#tm-sub')).toContainText('2 test cases');
+  await page.locator('[data-tab="cases"]').click();
+  await expect(page.locator('#tm-body')).toContainText('<img src=x onerror=window.__pwn=1>');
+  expect(await page.evaluate(() => window.__pwn)).toBeUndefined();
+  expect(await page.locator('#tm-body img').count()).toBe(0);
+  // wrong kind of file explains itself
+  const chooser2 = page.waitForEvent('filechooser');
+  await page.locator('#tm-import').click();
+  await (await chooser2).setFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') });
+  await expect(page.locator('#tm-alert')).toContainText('Issue key');
+  expect(errors).toEqual([]);
+});
+
+test('Confluence documents are listed on the Documentation tab', async ({ page }) => {
+  const errors = await open(page);
+  await nav(page, 'settings');
+  await page.fill('[data-path="confluence.baseUrl"]', base);
+  await page.fill('[data-secret="confluence"]', 'good-token');
+  await page.fill('[data-path="confluence.spaceKey"]', 'ATS');
+  await nav(page, 'tests');
+  await page.locator('[data-tab="docs"]').click();
+  await page.locator('#tm-body [data-act="docs"]').click();
+  await expect(page.locator('#tm-body')).toContainText('Test Plan - UAT');
+  await expect(page.locator('#tm-body')).toContainText('Test Strategy v3');
+  await expect(page.locator('#tm-body')).not.toContainText('Team Retro');
+  expect(errors).toEqual([]);
+});
