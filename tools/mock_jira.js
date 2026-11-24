@@ -25,6 +25,7 @@ function buildIssues() {
     for (let i = 1; i <= p.n; i++) {
       const r = rng((seed += 13) * 977), topic = p.topics[Math.floor(r() * p.topics.length)], status = pick(r, STATUSES), a = r();
       const labels = []; if (a < 0.46) labels.push("automated"); else if (a < 0.66) labels.push("automation-candidate"); if (r() < 0.3) labels.push("regression");
+      if (i % 7 === 0) labels.push("smoke"); if (i % 5 === 0) labels.push("uat");      // index based, so the random sequence (and every count) is unchanged
       const day = 1 + Math.floor(r() * 27);
       out.push({ id: String(10000 + out.length), key: `${key}-${100 + i}`, fields: {
         summary: `${topic}: verify ${["happy path", "boundary values", "error handling", "audit trail", "access rules", "data validation", "rounding", "timeouts"][Math.floor(r() * 8)]} (${key}-${100 + i})`,
@@ -38,6 +39,21 @@ function buildIssues() {
 }
 const PAGES = [["Test Strategy v3", "2026-10-02T09:12:00.000Z", "Alex Morgan", 7], ["Test Plan - SIT", "2026-11-10T16:40:00.000Z", "Sam Patel", 12], ["Test Plan - UAT", "2026-11-18T11:05:00.000Z", "Jo Hughes", 4], ["Release Notes R2", "2026-11-12T10:00:00.000Z", "Riya Shah", 2], ["Team Retro", "2026-09-30T15:00:00.000Z", "Chris Doyle", 1]];
 
+
+// just enough JQL for what the dashboard builds: AND-joined  project / issuetype / labels / component  clauses (= or in (...)), order by ignored
+function matches(jql) {
+  const body = jql.replace(/\border\s+by[\s\S]*$/i, ""), tests = [];
+  const clause = /\b(project|issuetype|labels|component)\s*(?:=\s*("(?:[^"\\]|\\.)*"|[A-Za-z0-9_-]+)|in\s*\(([^)]*)\))/gi;
+  let m;
+  while ((m = clause.exec(body))) {
+    const field = m[1].toLowerCase(), raw = m[2] != null ? [m[2]] : m[3].split(","), vals = raw.map((v) => v.trim().replace(/^"|"$/g, "").replace(/\\(.)/g, "$1").toLowerCase()).filter(Boolean);
+    tests.push((i) => {
+      const f = i.fields, have = field === "project" ? [f.project.key] : field === "issuetype" ? [f.issuetype.name] : field === "labels" ? f.labels : f.components.map((c) => c.name);
+      return have.some((h) => vals.includes(String(h).toLowerCase()));
+    });
+  }
+  return (i) => tests.every((t) => t(i));
+}
 function createServer(opts) {
   opts = opts || {};
   const token = opts.token || "test-token", cors = opts.cors !== false, issues = buildIssues();
@@ -54,10 +70,15 @@ function createServer(opts) {
     if (p === "/rest/api/2/project") return send(200, Object.keys(PROJECTS).map((k) => ({ key: k, name: PROJECTS[k].name })));
     if (p === "/rest/api/2/search") {
       hits.search++;
-      const jql = u.searchParams.get("jql") || "", m = jql.match(/project\s*(?:=|in)\s*\(?\s*([A-Z0-9_,\s]+?)\s*\)?(?:\s+AND|$)/i), keys = m ? m[1].split(/[,\s]+/).filter(Boolean) : null;
+      const jql = u.searchParams.get("jql") || "";
       if (/BROKEN/i.test(jql)) return send(400, { errorMessages: ["bad jql"] });
-      const all = keys ? issues.filter((i) => keys.includes(i.fields.project.key)) : issues, start = +u.searchParams.get("startAt") || 0, max = Math.min(+u.searchParams.get("maxResults") || 50, 100);
+      const all = issues.filter(matches(jql)), start = +u.searchParams.get("startAt") || 0, max = Math.min(+u.searchParams.get("maxResults") || 50, 100);
       return send(200, { startAt: start, maxResults: max, total: all.length, issues: all.slice(start, start + max) });
+    }
+    if (p === "/rest/api/2/jql/autocompletedata/suggestions") {
+      const t = (u.searchParams.get("fieldValue") || "").toLowerCase(), set = new Set();
+      issues.forEach((i) => i.fields.labels.forEach((l) => { if (l.toLowerCase().includes(t)) set.add(l); }));
+      return send(200, { results: Array.from(set).sort().map((v) => ({ value: v, displayName: v.replace(t, "<b>" + t + "</b>") })) });
     }
     if (/^\/rest\/api\/space\/[A-Z]+$/.test(p)) return send(200, { key: p.split("/").pop(), name: "ATS Test Space" });
     if (p === "/rest/api/space") return send(200, { results: [{ key: "ATS" }], size: 1 });

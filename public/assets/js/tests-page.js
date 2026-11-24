@@ -5,10 +5,10 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const T = ATS.tests, S = ATS.settings, U = ATS.ui, esc = ATS.dom.esc, $ = ATS.dom.$;
+  const T = ATS.tests, S = ATS.settings, D = ATS.dash, U = ATS.ui, esc = ATS.dom.esc, $ = ATS.dom.$;
   const PALETTE = ["#6366f1", "#0ea5a0", "#f5a524", "#8b5cf6", "#38bdf8", "#ef4444", "#22c55e", "#ec4899", "#94a3b8", "#14b8a6", "#f97316", "#0ea5e9"];
   const TABS = [["overview", "Overview"], ["execution", "Execution"], ["automation", "Automation"], ["cases", "Test cases"], ["docs", "Documentation"]];
-  const V = { tab: "overview", pf: "All", f: {}, sort: { k: "key", dir: 1 }, busy: false, progress: "", err: null, charts: [] };
+  const V = { tab: "overview", pf: "All", f: {}, sort: { k: "key", dir: 1 }, busy: false, progress: "", err: null, charts: [], edit: null, isNew: false, hints: [], hintMsg: "" };
   let rootEl = null;
 
   const pct = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
@@ -29,6 +29,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
         <div class="sx-head"><div><div class="sx-eyebrow">Quality</div><h2>Test Management</h2><div class="sx-sub" id="tm-sub"></div></div>
           <div class="sx-controls" id="tm-controls"></div></div>
         <div id="tm-alert"></div>
+        <div id="tm-boards"></div>
         <div class="tm-tabs" id="tm-tabs"></div>
         <div id="tm-body"></div>
         <div id="tm-drill"></div>
@@ -43,31 +44,47 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   function rerender() { render(); }
 
   // ---------------------------------------------------------------- actions
-  async function pull() {
+  const switchBoard = (id) => { D.setActive(id); T.use(id); V.f = {}; V.pf = "All"; V.edit = null; render(); };
+
+  // read one dashboard's test cases from Jira into its own board
+  async function pullBoard(def, onProgress) {
+    const prob = D.problem(def);
+    if (prob) throw new ATS.atl.AtlError("config", prob, { svc: "jira" });
+    const jql = D.jqlFor(def), cfg = D.cfgFor(def);
+    const r = await ATS.atl.jiraSearch(jql, T.requestFields(cfg), onProgress);
+    const cases = T.normalise(r.issues, cfg);
+    T.use(def.id); T.setCases(cases, { source: "jira", jql });
+    return { cases, truncated: r.truncated };
+  }
+  async function pull(all) {
     if (V.busy) return;
     const jira = S.get("jira");
     if (!jira.baseUrl && !jira.connectorUrl) { ATS.toast("Set up Jira first", "err"); ATS.shell.go("settings"); return; }
+    const defs = all === true ? D.list() : [D.active()], failed = [];
     V.busy = true; V.err = null; V.progress = "Connecting to Jira…"; render();
     try {
-      const jql = String(jira.jql || "").trim();
-      if (!jql || /project = KEY\b/.test(jql)) throw new ATS.atl.AtlError("config", "Set the JQL query for your test cases in Settings (for example: project = ABC AND issuetype = Test).", { svc: "jira" });
-      const cfg = S.get("tests");
-      const r = await ATS.atl.jiraSearch(jql, T.requestFields(cfg), (d, t) => { V.progress = `Pulled ${d} of ${t} test cases…`; const p = $("#tm-progress"); if (p) p.textContent = V.progress; });
-      const cases = T.normalise(r.issues, cfg);
-      T.setCases(cases, { source: "jira", jql });
-      const unmapped = T.statuses(cases).filter((s) => !s.mapped);
-      ATS.toast(`Pulled ${num(cases.length)} test cases from Jira`, "ok");
-      if (r.truncated) setTimeout(() => ATS.toast("Stopped at 10,000 test cases. Narrow the JQL to get the rest."), 1500);
-      if (unmapped.length) setTimeout(() => ATS.toast(`${unmapped.length} Jira status(es) are not mapped yet (shown as Not run). Map them in Settings.`), 2200);
+      for (const def of defs) {
+        const tag = defs.length > 1 ? def.name + ": " : "";
+        try {
+          const r = await pullBoard(def, (d, t) => { V.progress = `${tag}pulled ${d} of ${t} test cases…`; const p = $("#tm-progress"); if (p) p.textContent = V.progress; });
+          const unmapped = T.statuses(r.cases).filter((x) => !x.mapped);
+          if (defs.length === 1) {
+            ATS.toast(`Pulled ${num(r.cases.length)} test cases for "${def.name}"`, "ok");
+            if (r.truncated) setTimeout(() => ATS.toast("Stopped at 10,000 test cases. Narrow the dashboard's labels or JQL to get the rest."), 1500);
+            if (unmapped.length) setTimeout(() => ATS.toast(`${unmapped.length} Jira status(es) are not mapped yet (shown as Not run). Map them in Settings.`), 2200);
+          }
+        } catch (e) { if (defs.length === 1) throw e; failed.push(`${def.name}: ${e && e.message || e}`); }
+      }
+      if (defs.length > 1) { ATS.toast(`Pulled ${defs.length - failed.length} of ${defs.length} dashboards`, failed.length ? "err" : "ok"); if (failed.length) V.err = { title: "Some dashboards could not be pulled", steps: failed }; }
     } catch (e) {
       V.err = e instanceof ATS.atl.AtlError ? ATS.atl.diagnose(e) : { title: "Could not read the test cases", steps: [String(e && e.message || e)] };
-    } finally { V.busy = false; V.progress = ""; render(); }
+    } finally { T.use(D.activeId()); V.busy = false; V.progress = ""; render(); }
   }
 
   async function importFile(file) {
     if (!file) return;
     try {
-      const name = file.name.toLowerCase(), cfg = S.get("tests");
+      const name = file.name.toLowerCase();
       if (/\.xlsx?$/.test(name)) {
         const wb = window.XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
         if (!T.detect(wb)) throw new Error("This workbook has no Test_Cases and Test_History sheets. Use a file written by Export snapshot, or a Jira CSV/JSON export.");
@@ -76,7 +93,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
       } else {
         const text = await file.text();
         const issues = /\.json$/.test(name) ? T.issuesFromJson(JSON.parse(text)) : T.issuesFromCsv(text);
-        const n = T.setCases(T.normalise(issues, cfg), { source: "file:" + file.name, jql: "" });
+        const n = T.setCases(T.normalise(issues, D.cfgFor(D.active())), { source: "file:" + file.name, jql: "" });
         ATS.toast(`Imported ${num(n)} test cases from ${file.name}`, "ok");
       }
       V.err = null;
@@ -106,15 +123,18 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   function render() {
     if (!rootEl || !rootEl.isConnected) return;
     destroyCharts();
-    const st = T.state, has = T.has();
+    T.use(D.activeId());
+    const st = T.state, has = T.has(), many = D.list().length > 1;
     $("#tm-sub").textContent = has ? `${num(st.cases.length)} test cases · ${st.source === "jira" ? "pulled from Jira" : st.source === "snapshot" ? "from a snapshot file" : "imported from " + String(st.source || "").replace(/^file:/, "")} ${fmtDate(st.pulledAt)}` : "Pull your test cases from Jira, or load a snapshot or Jira export";
     const pfs = Array.from(new Set(st.cases.map((c) => c.portfolio))).sort();
     $("#tm-controls").innerHTML = `${pfs.length > 1 ? `<label for="tm-pf">Portfolio</label><select id="tm-pf"><option>All</option>${pfs.map((p) => `<option ${p === V.pf ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>` : ""}
       <button class="btn btn-primary" id="tm-pull" ${V.busy ? "disabled" : ""}>${V.busy ? "Working…" : "Pull from Jira"}</button>
+      ${many ? `<button class="btn btn-outline" id="tm-pullall" ${V.busy ? "disabled" : ""} title="Pull every dashboard">Pull all</button>` : ""}
       <button class="btn btn-outline" id="tm-import">Import file…</button>
-      <button class="btn btn-outline" id="tm-export" ${has ? "" : "disabled"} title="Writes ATS_Test_Management.xlsx: put it in your SharePoint folder so everyone sees the same numbers">Export snapshot</button>
+      <button class="btn btn-outline" id="tm-export" ${T.allCases().length ? "" : "disabled"} title="Writes ATS_Test_Management.xlsx with every dashboard and its data: put it in your SharePoint folder so everyone sees the same numbers">Export snapshot</button>
       <input type="file" id="tm-file" accept=".xlsx,.xls,.csv,.json" style="display:none">`;
-    $("#tm-alert").innerHTML = (V.busy ? `<div class="tm-note" id="tm-progress">${esc(V.progress)}</div>` : "") + (V.err ? `<div class="tm-alert"><b>${esc(V.err.title)}</b><ul>${V.err.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul><button class="btn btn-outline btn-sm" id="tm-toset">Open Settings</button> <button class="btn btn-outline btn-sm" id="tm-errx">Dismiss</button></div>` : "");
+    $("#tm-alert").innerHTML = (V.busy ? `<div class="tm-note" id="tm-progress">${esc(V.progress)}</div>` : "") + (V.err ? `<div class="tm-alert"><b>${esc(V.err.title)}</b><ul>${V.err.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button class="btn btn-outline btn-sm" id="tm-toset">Open Settings</button> <button class="btn btn-outline btn-sm" id="tm-errx">Dismiss</button></div>` : "");
+    $("#tm-boards").innerHTML = boardBar() + (V.edit ? editor() : "");
     $("#tm-tabs").innerHTML = TABS.map(([id, label]) => `<button class="${V.tab === id ? "active" : ""}" data-tab="${id}">${label}</button>`).join("");
     const body = $("#tm-body");
     if (!has && V.tab !== "docs") body.innerHTML = emptyCard();
@@ -126,10 +146,71 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   }
 
   function emptyCard() {
-    const jira = S.get("jira"), ok = jira.baseUrl || jira.connectorUrl;
-    return `<div class="card card-pad sx-load-card"><div class="sx-eyebrow">Test Management</div><h2 style="margin:6px 0 8px">No test cases yet</h2>
-      <p class="text-sub" style="line-height:1.6;margin:0">${ok ? "Jira is configured. Press <b>Pull from Jira</b> to read your test cases and their status." : "First set up Jira in <b>Settings</b> (URL, token and the JQL that finds your test cases), then press <b>Pull from Jira</b>."} You can also <b>Import file</b>: a snapshot written by <i>Export snapshot</i>, or a Jira CSV/JSON export. Snapshot files found in your program folder are loaded automatically.</p>
-      <div class="row"><button class="btn btn-primary" data-act="pull">Pull from Jira</button><button class="btn btn-outline" data-act="settings">Open Settings</button><button class="btn btn-outline" data-act="import">Import file…</button></div></div>`;
+    const jira = S.get("jira"), ok = jira.baseUrl || jira.connectorUrl, d = D.active();
+    return `<div class="card card-pad sx-load-card"><div class="sx-eyebrow">${esc(d.name)}</div><h2 style="margin:6px 0 8px">No test cases yet</h2>
+      <p class="text-sub" style="line-height:1.6;margin:0">${ok ? `Jira is configured. Press <b>Pull from Jira</b> to read the test cases for <b>${esc(d.name)}</b>.` : "First set up Jira in <b>Settings</b> (URL and token), then press <b>Pull from Jira</b>."} Use <b>Edit dashboard</b> to choose which labels, projects or JQL this dashboard uses. You can also <b>Import file</b>: a snapshot written by <i>Export snapshot</i>, or a Jira CSV/JSON export. Snapshot files found in your program folder are loaded automatically.</p>
+      <div class="row"><button class="btn btn-primary" data-act="pull">Pull from Jira</button><button class="btn btn-outline" data-act="editboard">Edit dashboard</button><button class="btn btn-outline" data-act="settings">Open Settings</button><button class="btn btn-outline" data-act="import">Import file…</button></div></div>`;
+  }
+
+  // ---- dashboards: switcher bar and editor
+  function boardBar() {
+    const act = D.activeId(), cur = D.active();
+    const chips = D.list().map((d) => { const b = T.board(d.id), n = b ? b.cases.length : 0; return `<button class="tm-board ${d.id === act ? "active" : ""}" data-board="${esc(d.id)}" style="--c:${d.color}" title="${esc(d.description || d.name)}"><i></i><span>${esc(d.name)}</span><em>${n ? num(n) : "not pulled"}</em></button>`; }).join("");
+    return `<div class="tm-boards">${chips}<button class="tm-board add" data-act="newboard">+ New dashboard</button></div>
+      <div class="tm-boardinfo"><div>${cur.description ? `<span>${esc(cur.description)}</span> ` : ""}<code title="The JQL used to find this dashboard's test cases">${esc(D.jqlFor(cur) || "No JQL yet")}</code>${cur.origin === "shared" ? ' <span class="tm-shared" title="Came from a shared file. Saving an edit makes it your own copy.">shared</span>' : ""}</div>
+      <div class="row"><button class="btn btn-outline btn-sm" data-act="editboard">Edit dashboard</button></div></div>`;
+  }
+  const knownLabels = () => { const m = new Map(); T.allCases().forEach((c) => String(c.labels || "").split(",").map((x) => x.trim()).filter(Boolean).forEach((l) => m.set(l, (m.get(l) || 0) + 1))); return Array.from(m).sort((a, b) => b[1] - a[1]).slice(0, 24).map((x) => x[0]); };
+  function editor() {
+    const d = V.edit, s = d.source, g = d.group, t = d.targets, F = (id, label, val, extra) => `<label class="tm-ef"><span>${label}</span><input id="${id}" value="${esc(val)}" ${extra || ""}></label>`;
+    const chips = Array.from(new Set(V.hints.concat(knownLabels()))).slice(0, 30).map((l) => `<button type="button" class="tm-lchip" data-label="${esc(l)}">${esc(l)}</button>`).join("");
+    return `<div class="card card-pad tm-editor"><div class="tm-ehead"><div><div class="sx-eyebrow">${V.isNew ? "New dashboard" : "Edit dashboard"}</div><h3>${esc(d.name)}</h3></div><button class="btn btn-outline btn-sm" data-act="edcancel">Cancel</button></div>
+      <div class="tm-egrid">${F("ed-name", "Name", d.name, 'maxlength="60"')}${F("ed-desc", "What is it for? (optional)", d.description, 'maxlength="240"')}
+        <div class="tm-ef"><span>Colour</span><div class="tm-swatches">${D.COLORS.map((c) => `<button type="button" class="tm-sw ${c === d.color ? "on" : ""}" data-color="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div></div></div>
+      <h4>How are its test cases found?</h4>
+      <div class="tm-mode"><label><input type="radio" name="ed-mode" value="builder" ${s.mode === "builder" ? "checked" : ""}> Build from labels, projects and components</label><label><input type="radio" name="ed-mode" value="jql" ${s.mode === "jql" ? "checked" : ""}> Write my own JQL</label></div>
+      <div id="ed-builder" ${s.mode === "builder" ? "" : "hidden"}><div class="tm-egrid">${F("ed-projects", "Jira projects", s.projects, 'placeholder="ABC, DEF (empty = any)"')}${F("ed-types", "Issue types", s.issueTypes, 'placeholder="Test"')}
+        ${F("ed-labels", "Labels", s.labels, 'placeholder="payments, regression"')}<label class="tm-ef"><span>A test needs</span><select id="ed-lmode"><option value="any" ${s.labelMode === "any" ? "selected" : ""}>any of these labels</option><option value="all" ${s.labelMode === "all" ? "selected" : ""}>all of these labels</option></select></label>
+        ${F("ed-components", "Components", s.components, 'placeholder="(optional)"')}${F("ed-extra", "Extra JQL (optional)", s.extra, 'placeholder="priority in (High, Highest)"')}</div>
+        <div class="tm-lfind"><div class="tm-lrow"><input id="ed-lq" placeholder="Find labels in Jira…" autocomplete="off"><button type="button" class="btn btn-outline btn-sm" data-act="findlabels">Search Jira</button></div>${V.hintMsg ? `<div class="tm-lmsg">${esc(V.hintMsg)}</div>` : ""}<div class="tm-lchips" id="ed-chips">${chips || '<span class="st-dim">Labels from your pulled tests appear here. Click one to add it.</span>'}</div></div></div>
+      <div id="ed-jqlbox" ${s.mode === "jql" ? "" : "hidden"}><label class="tm-ef"><span>JQL</span><textarea id="ed-jql" rows="3" placeholder="project = ABC AND issuetype = Test AND labels = payments">${esc(s.jql)}</textarea><small>Leave empty to use the default JQL from Settings.</small></label></div>
+      <div class="tm-prev"><span>JQL that will be used</span><code id="ed-prev"></code></div>
+      <h4>Grouping and targets</h4>
+      <div class="tm-egrid"><label class="tm-ef"><span>Group tests into topics by</span><select id="ed-topicby">${[["", "Same as Settings"], ["component", "First component"], ["label", "A label (prefers this dashboard's labels)"], ["fixVersion", "First fix version"], ["field", "A custom field"], ["none", "No topics"]].map(([v, l]) => `<option value="${v}" ${g.topicBy === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        ${F("ed-topicfield", "Custom field id (when grouping by a field)", g.topicField, 'placeholder="customfield_10234"')}
+        ${F("ed-t-exec", "Target: executed % of planned", t.exec, 'type="number" min="1" max="100"')}${F("ed-t-pass", "Target: pass rate %", t.pass, 'type="number" min="1" max="100"')}</div>
+      <div class="row tm-efoot"><button class="btn btn-primary" data-act="edsave">Save</button><button class="btn btn-outline" data-act="edsavepull">Save and pull</button>${V.isNew ? "" : '<button class="btn btn-outline" data-act="eddup">Duplicate</button>'}${V.isNew || D.list().length < 2 ? "" : '<button class="btn btn-outline tm-danger" data-act="eddel">Delete</button>'}<span class="tm-sp"></span><button class="btn btn-outline btn-sm" data-act="expdash">Export dashboards</button><button class="btn btn-outline btn-sm" data-act="impdash">Import dashboards…</button><input type="file" id="ed-file" accept=".json" style="display:none"></div>
+      <p class="st-note"><b>Where is this saved?</b> In this browser, automatically. A published page cannot save files, so to share dashboards: press <b>Export dashboards</b> and commit the file as <code>dashboards.json</code> next to <code>index.html</code> (everyone then sees them), or use <b>Export snapshot</b> and keep the workbook in your SharePoint folder, which carries the dashboards too.</p></div>`;
+  }
+  const val = (id) => { const e = document.getElementById(id); return e ? e.value : ""; };
+  function readEditor() {
+    const d = V.edit, mode = (document.querySelector('input[name="ed-mode"]:checked') || {}).value || "builder";
+    return D.clean({ id: d.id, origin: d.origin, name: val("ed-name") || d.name, description: val("ed-desc"), color: d.color,
+      source: { mode, projects: val("ed-projects"), issueTypes: val("ed-types"), labels: val("ed-labels"), labelMode: val("ed-lmode"), components: val("ed-components"), extra: val("ed-extra"), jql: val("ed-jql") },
+      group: { topicBy: val("ed-topicby"), topicField: val("ed-topicfield") }, targets: { exec: val("ed-t-exec"), pass: val("ed-t-pass") } });
+  }
+  function updatePreview() {
+    const d = readEditor(), jql = D.jqlFor(d), p = $("#ed-prev"); if (p) p.textContent = jql || "(nothing yet: add a project, label or component)";
+    const b = $("#ed-builder"), j = $("#ed-jqlbox"); if (b) b.hidden = d.source.mode !== "builder"; if (j) j.hidden = d.source.mode !== "jql";
+    const tf = $("#ed-topicfield"); if (tf) tf.parentElement.style.opacity = d.group.topicBy === "field" ? 1 : 0.45;
+  }
+  function saveEditor(thenPull) {
+    const d = readEditor();
+    if (!d.name.trim()) { ATS.toast("Give the dashboard a name", "err"); return; }
+    const saved = D.save(d); V.edit = null; D.setActive(saved.id); T.use(saved.id); render();
+    ATS.toast(`Saved "${saved.name}". ${T.state.cases.length && !thenPull ? "Pull again to apply changes to the data." : ""}`, "ok");
+    if (thenPull) pull();
+  }
+  async function findLabels() {
+    const q = val("ed-lq").trim();
+    try { V.hints = await ATS.atl.jiraLabels(q); V.hintMsg = V.hints.length ? "" : `No Jira labels match "${q}".`; }
+    catch (e) { V.hintMsg = e instanceof ATS.atl.AtlError ? ATS.atl.diagnose(e).title + ": " + ATS.atl.diagnose(e).steps[0] : "Could not search Jira labels."; }
+    const keep = readEditor(); V.edit = Object.assign({}, keep); render();
+  }
+  function downloadJson(obj, name) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
 
   // ---- tabs
@@ -140,11 +221,29 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   const ring = (p, label, color) => `<div class="tm-gauge"><div class="tm-ring" style="--p:${Math.round((p || 0) * 100)};--c:${color}"><span>${pct(p)}</span></div><small>${esc(label)}</small></div>`;
   const chartCard = (id, h, title, sub) => `<div class="card card-pad tm-chart">${U.chartBox(id, h, title, sub)}</div>`;
 
+  // Overview = a verdict first, then where to look, then the health map (every tile is clickable)
+  const LV = { ok: ["#12a36e", "✓"], near: ["#e69b0b", "!"], far: ["#e0443e", "✕"], none: ["#98a2b3", "–"] };
   function overview() {
-    const c = T.count(scope());
-    return `${tiles(c)}
-      <div class="tm-gauges card card-pad">${ring(c.execPct, "Executed (of planned)", "#0ea5a0")}${ring(c.passRate, "Pass rate (of executed)", "#22c55e")}${ring(c.autoPct, "Automated", "#6366f1")}${ring(c.planned ? c.designed / c.planned : null, "Designed (not draft)", "#38bdf8")}</div>
-      <div class="tm-grid">${chartCard("tm-c-status", 280, "Status", "click a slice")}${chartCard("tm-c-topic", 280, "Status by topic", "click a bar")}${chartCard("tm-c-prio", 260, V.pf === "All" && new Set(T.state.cases.map((x) => x.portfolio)).size > 1 ? "Status by portfolio" : "Status by priority", "click a bar")}${chartCard("tm-c-trend", 260, "Trend", "each pull is a point")}</div>`;
+    const cs = scope(), d = D.active(), tg = d.targets, R = T.readiness(cs, tg), c = R.c, h = T.health(c, tg);
+    const col = LV[R.level][0], n = R.attention.length, circ = 2 * Math.PI * 52;
+    const headline = !c.planned ? "No test cases in this view yet" : R.level === "ok" ? "Both targets are met" : R.level === "none" ? "No test has been executed yet"
+      : n ? `${n} topic${n === 1 ? " needs" : "s need"} attention` : "Targets not met yet";
+    const row = (lvl, text) => `<li class="lv-${lvl}"><b aria-hidden="true">${LV[lvl][1]}</b>${esc(text)}</li>`;
+    const reasons = c.planned ? row(h.exec, `Executed ${pct(c.execPct)} of planned tests (target ${tg.exec}%)`) + (c.executed ? row(h.pass, `Pass rate ${pct(c.passRate)} of executed tests (target ${tg.pass}%)`) : row("far", "No executed tests yet, so no pass rate")) + (c.failed || c.blocked ? row(c.failed ? "far" : "near", `${c.failed} failed, ${c.blocked} blocked`) : "") : "";
+    const att = R.attention.slice(0, 4).map((t) => `<button class="tm-att lv-${t.h.level}" data-filter='${esc(JSON.stringify({ topic: t.name }))}'><div class="tm-att-h"><b>${esc(t.name)}</b><span class="tm-lvpill lv-${t.h.level}">${LV[t.h.level][1]} ${t.h.level === "far" ? "Off track" : "At risk"}</span></div>
+      <div class="tm-att-n">${t.n.failed} failed · ${t.n.blocked} blocked</div><div class="tm-bar"><i style="width:${Math.round((t.n.execPct || 0) * 100)}%"></i></div><div class="tm-att-s">${pct(t.n.execPct)} executed · ${pct(t.n.passRate)} pass rate</div></button>`).join("");
+    const topics = R.topics.slice().sort((a, b) => b.tests - a.tests), shown = topics.slice(0, 36);
+    const map = shown.map((t) => `<button class="tm-tile2 lv-${t.h.level}" style="flex:${t.tests} 1 ${Math.max(96, Math.min(240, t.tests * 6))}px" data-filter='${esc(JSON.stringify({ topic: t.name }))}' title="${esc(t.name)}: ${t.tests} tests"><b>${esc(t.name)}</b><span>${t.tests} tests · ${t.h.level === "none" ? "not started" : pct(t.n.execPct) + " run · " + pct(t.n.passRate) + " pass"}</span></button>`).join("");
+    return `<div class="card tm-hero lv-${R.level}"><div class="tm-hring"><svg viewBox="0 0 120 120" width="132" height="132" role="img" aria-label="${pct(R.score)} of planned tests have passed"><circle cx="60" cy="60" r="52" fill="none" stroke="#eef1f6" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${((R.score || 0) * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 60 60)"/></svg><div><b>${pct(R.score)}</b><small>passed of planned</small></div></div>
+      <div class="tm-hmain"><div class="tm-verdict"><span class="tm-lvpill lv-${R.level}">${LV[R.level][1]} ${esc(R.label)}</span><h3>${esc(headline)}</h3></div><ul class="tm-reasons">${reasons}</ul>
+        <div class="tm-targets">Targets for <b>${esc(d.name)}</b>: executed ≥ ${tg.exec}%, pass rate ≥ ${tg.pass}%. <a href="#" data-act="editboard">Change</a></div></div></div>
+      ${tiles(c)}
+      <div class="sx-ctitle tm-sec">Needs attention <span class="sx-csub">· worst topics first, click one to see its tests</span></div>
+      ${att ? `<div class="tm-attgrid">${att}</div>` : `<div class="tm-okbox">${c.planned ? "Nothing needs attention: every topic with executed tests meets the targets." : "No tests to assess yet."}</div>`}
+      <div class="sx-ctitle tm-sec">Health map <span class="sx-csub">· tile size = number of tests, colour = how close the topic is to the targets</span></div>
+      <div class="tm-map">${map || '<div class="sx-empty-note">No topics.</div>'}</div>${topics.length > shown.length ? `<p class="st-note">Showing the ${shown.length} biggest of ${topics.length} topics. The Execution tab lists all of them.</p>` : ""}
+      <div class="tm-legend"><span class="lv-ok"><i></i>On target</span><span class="lv-near"><i></i>Within 15 points</span><span class="lv-far"><i></i>Off target</span><span class="lv-none"><i></i>Not started</span></div>
+      <div class="tm-grid">${chartCard("tm-c-status", 280, "Status", "click a slice")}${chartCard("tm-c-trend", 280, "Trend", "each pull is a point")}</div>`;
   }
 
   function execution() {
@@ -183,7 +282,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   }
 
   function docs() {
-    const d = T.state.docs, c = S.get("confluence");
+    const d = T.docsData(), c = S.get("confluence");
     const body = d && d.pages.length
       ? `<div class="table-wrap"><table class="data-table"><thead><tr><th>Page</th><th>Last updated</th><th>By</th><th>Version</th></tr></thead><tbody>${d.pages.map((p) => `<tr><td>${safeUrl(p.url) ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>` : esc(p.title)}</td><td>${esc(fmtDate(p.updated))}</td><td>${esc(p.by)}</td><td>${esc(p.version == null ? "" : p.version)}</td></tr>`).join("")}</tbody></table></div><p class="text-sub" style="font-size:12px;margin:10px 0 0">Fetched ${esc(fmtDate(d.fetchedAt))} from space ${esc(c.spaceKey)} · filter: ${esc(c.pageFilter || "(all pages)")}</p>`
       : `<div class="sx-empty-note">${c.baseUrl || c.connectorUrl ? "Press <b>Fetch from Confluence</b> to list your test strategy and test plan pages." : "Set up Confluence in Settings, then fetch the pages here."}</div>`;
@@ -229,9 +328,6 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
           onClick: (e, els) => { if (els.length) setFilter({ bucket: live[els[0].index].id }); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } }),
         plugins: [{ id: "centre", afterDraw(ch) { const { ctx, chartArea: a } = ch; ctx.save(); ctx.textAlign = "center"; ctx.fillStyle = "#101828"; ctx.font = "800 26px sans-serif"; const x = (a.left + a.right) / 2 - (ch.legend ? ch.legend.width / 2 : 0), y = (a.top + a.bottom) / 2; ctx.fillText(num(c.total), x, y + 4); ctx.fillStyle = "#667085"; ctx.font = "11px sans-serif"; ctx.fillText("test cases", x, y + 22); ctx.restore(); } }],
       });
-      stacked("tm-c-topic", topN(T.group(cs, (x) => x.topic), 12), "topic", true);
-      const multi = V.pf === "All" && new Set(T.state.cases.map((x) => x.portfolio)).size > 1;
-      stacked("tm-c-prio", multi ? topN(T.group(cs, (x) => x.portfolio), 12) : topN(T.group(cs, (x) => x.priority), 8), multi ? "portfolio" : "priority", false);
       trend("tm-c-trend", (r) => [r.passed / (r.planned || 1) * 100, "Passed % of planned", "#22c55e"], (r) => [r.executed / (r.planned || 1) * 100, "Executed % of planned", "#0ea5a0"]);
     }
     if (V.tab === "execution") {
@@ -273,10 +369,29 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   }
 
   // ---------------------------------------------------------------- wiring
+  const ACT = {
+    pull: () => pull(),
+    import: () => { const f = $("#tm-file"); if (f) { f.value = ""; f.click(); } },
+    settings: () => ATS.shell.go("settings"),
+    docs: fetchDocs,
+    clear: () => { V.f = {}; rerender(); },
+    csv: () => downloadCsv(T.filter(scope(), V.f), "ATS_test_cases.csv"),
+    newboard: () => { V.edit = D.create(); V.isNew = true; V.hints = []; V.hintMsg = ""; render(); const e = $("#ed-name"); if (e) { e.focus(); e.select(); } },
+    editboard: () => { V.edit = JSON.parse(JSON.stringify(D.active())); V.isNew = false; V.hints = []; V.hintMsg = ""; render(); const e = $("#tm-boards .tm-editor"); if (e) e.scrollIntoView({ behavior: "smooth", block: "nearest" }); },
+    edcancel: () => { V.edit = null; render(); },
+    edsave: () => saveEditor(false),
+    edsavepull: () => saveEditor(true),
+    eddup: () => { const c = D.duplicate(V.edit.id); V.edit = null; if (c) { switchBoard(c.id); ACT.editboard(); } },
+    eddel: () => { const d = V.edit; if (d && confirm(`Delete the dashboard "${d.name}" and its pulled test data from this browser?`)) { D.remove(d.id); V.edit = null; T.use(D.activeId()); render(); ATS.toast("Dashboard deleted", "ok"); } },
+    findlabels: findLabels,
+    expdash: () => downloadJson(D.exportObject(), "dashboards.json"),
+    impdash: () => { const f = $("#ed-file"); if (f) { f.value = ""; f.click(); } },
+  };
   function wire() {
     const r = rootEl, on = (sel, fn) => r.querySelectorAll(sel).forEach(fn);
     const pf = $("#tm-pf"); if (pf) pf.onchange = () => { V.pf = pf.value; rerender(); };
-    const pb = $("#tm-pull"); if (pb) pb.onclick = pull;
+    const pb = $("#tm-pull"); if (pb) pb.onclick = () => pull();
+    const pa = $("#tm-pullall"); if (pa) pa.onclick = () => pull(true);
     const file = $("#tm-file");
     const ib = $("#tm-import"); if (ib) ib.onclick = () => { file.value = ""; file.click(); };
     if (file) file.onchange = () => importFile(file.files[0]);
@@ -285,9 +400,19 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     const ex = $("#tm-errx"); if (ex) ex.onclick = () => { V.err = null; render(); };
     on("[data-tab]", (b) => (b.onclick = () => { V.tab = b.dataset.tab; if (V.tab !== "cases") { /* keep filters across tabs */ } render(); }));
     on("[data-filter]", (b) => (b.onclick = () => { try { setFilter(JSON.parse(b.dataset.filter)); } catch (e) { /* ignore */ } }));
-    on("[data-act]", (b) => (b.onclick = () => ({ pull, import: () => { file.value = ""; file.click(); }, settings: () => ATS.shell.go("settings"), docs: fetchDocs, clear: () => { V.f = {}; rerender(); }, csv: () => downloadCsv(T.filter(scope(), V.f), "ATS_test_cases.csv") }[b.dataset.act] || (() => {}))()));
+    on("[data-board]", (b) => (b.onclick = () => switchBoard(b.dataset.board)));
+    on("[data-act]", (b) => (b.onclick = (ev) => { if (b.tagName === "A") ev.preventDefault(); return ACT[b.dataset.act] ? ACT[b.dataset.act]() : null; }));
     on("[data-sort]", (th) => (th.onclick = () => { const k = th.dataset.sort; V.sort = { k, dir: V.sort.k === k ? -V.sort.dir : 1 }; rerender(); }));
     on("select[data-f]", (s) => (s.onchange = () => { V.f = Object.assign({}, V.f, { [s.dataset.f]: s.value || undefined }); rerender(); }));
+    const ed = $("#tm-boards .tm-editor");
+    if (ed) {
+      ed.oninput = ed.onchange = (e) => { if (e.target && e.target.id === "ed-name") { const h = ed.querySelector("h3"); if (h) h.textContent = e.target.value || "Dashboard"; } updatePreview(); };
+      ed.querySelectorAll("[data-color]").forEach((b) => (b.onclick = () => { V.edit.color = b.dataset.color; ed.querySelectorAll("[data-color]").forEach((x) => x.classList.toggle("on", x === b)); }));
+      ed.querySelectorAll("[data-label]").forEach((b) => (b.onclick = () => { const i = $("#ed-labels"), cur = S.list(i.value); if (!cur.some((x) => x.toLowerCase() === b.dataset.label.toLowerCase())) cur.push(b.dataset.label); i.value = cur.join(", "); updatePreview(); }));
+      const lq = $("#ed-lq"); if (lq) lq.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); findLabels(); } };
+      const df = $("#ed-file"); if (df) df.onchange = async () => { try { const r = D.importObject(JSON.parse(await df.files[0].text())); ATS.toast(`Dashboards loaded: ${r.added} added, ${r.updated} updated`, "ok"); V.edit = null; T.use(D.activeId()); render(); } catch (e) { ATS.toast(String(e.message || e), "err"); } };
+      updatePreview();
+    }
     const q = $("#tm-q"); if (q) q.oninput = () => { V.f = Object.assign({}, V.f, { q: q.value || undefined }); const pos = q.selectionStart; rerender(); const n = $("#tm-q"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
   }
   function wireDrill() {

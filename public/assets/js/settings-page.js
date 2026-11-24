@@ -83,8 +83,8 @@
   function mapping() {
     const t = S.get("tests"), pfs = ATS.portfolioNames();
     const fieldIn = (p, label) => input(p, label, { list: "st-fields", ph: "customfield_10234", hint: V.fields.length ? "Pick from the discovered list." : "Press <b>Discover fields</b> in the Jira card to pick by name." });
-    const sts = T.has() ? T.statuses(T.state.cases) : [];
-    const fs = T.has() ? T.feedSummary() : null;
+    const sts = T.allCases().length ? T.statuses(T.allCases()) : [];
+    const fb = T.feedBoard(), fs = fb && fb.cases.length ? T.feedSummary() : null, dl = ATS.dash.list();
     return card("mapping", "Test mapping", "How Jira issues become test cases: their portfolio, topic, status and whether they are automated. Applies on the next pull (status mapping applies at once).", `
       <h4>Portfolio</h4><div class="st-grid">${select("tests.portfolioBy", "A test case belongs to a portfolio by its", [["project", "Jira project key"], ["component", "First component"], ["label", "A label listed below"], ["field", "A custom field"], ["none", "One portfolio for all tests"]])}${t.portfolioBy === "field" ? fieldIn("tests.portfolioField", "Portfolio field") : ""}
         ${area("tests.portfolioMap", "Jira value = dashboard portfolio (one per line)", { rows: 3, ph: "ABC = Child Benefit\nDEF = PAYE", hint: `Names must match the dashboard's portfolios${pfs.length ? ": " + esc(pfs.join(", ")) : " (load your program folder to see them)"}.` })}</div>
@@ -94,6 +94,7 @@
       <h4>Automation</h4><div class="st-grid">${select("tests.autoBy", "A test is automated when its", [["label", "Label"], ["component", "Component"], ["issuetype", "Issue type"], ["field", "Custom field"], ["none", "Do not track"]])}${t.autoBy === "field" ? fieldIn("tests.autoField", "Automation field") : ""}
         ${input("tests.autoValues", "Values that mean automated", { ph: "automated, automation", hint: "Comma separated, not case sensitive." })}${input("tests.candidateValues", "Values that mean automation candidate", { ph: "automation-candidate" })}</div>
       <h4>Weekly Report</h4>${check("tests.feedKpi", "Feed Jira test counts into the Test Execution Progress KPI", "Adds planned / designed / passed / failed / blocked per topic to the Weekly Report and Monthly Council for portfolios whose name matches. Jira numbers replace Excel rows for the same topic and week; your Excel rows are never changed.")}
+      ${dl.length > 1 ? `<div class="st-grid">${select("tests.feedDashboard", "Feed it from the dashboard", dl.map((d) => [d.id, d.name]))}</div>` : ""}
       ${fs ? `<p class="st-note">${fs.matched.length ? `Will feed: <b>${esc(fs.matched.join(", "))}</b>.` : "No Jira portfolio matches a dashboard portfolio yet."}${fs.unmatched.length ? ` Not matched (add them to the mapping above): <b>${esc(fs.unmatched.join(", "))}</b>.` : ""}</p>` : ""}`);
   }
 
@@ -110,7 +111,7 @@
     r.querySelectorAll("[data-path]").forEach((el) => {
       const p = el.dataset.path;
       const save = () => { S.set(p, el.type === "checkbox" ? el.checked : el.value); flash(); };
-      if (el.tagName === "SELECT") el.onchange = () => { save(); render(); };
+      if (el.tagName === "SELECT") el.onchange = () => { save(); if (p === "tests.feedDashboard") { T.applyFeed(); ATS.emit("data"); } render(); };
       else if (el.type === "checkbox") el.onchange = () => { save(); if (p === "tests.feedKpi") { T.applyFeed(); ATS.emit("data"); } };
       else el.oninput = save;
     });

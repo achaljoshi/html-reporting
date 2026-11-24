@@ -18,7 +18,7 @@
       portfolioBy: "project", portfolioField: "", portfolioMap: "",
       topicBy: "component", topicField: "",
       autoBy: "label", autoField: "", autoValues: "automated, automation", candidateValues: "automation-candidate, candidate",
-      feedKpi: false,
+      feedKpi: false, feedDashboard: "",
     },
   };
   const clone = (o) => JSON.parse(JSON.stringify(o));

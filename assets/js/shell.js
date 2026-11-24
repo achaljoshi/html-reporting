@@ -122,6 +122,7 @@
     ATS.on("portfolio", () => { poapMounted = false; shell.render(); });
 
     await ATS.loadPersisted();
+    await ATS.dash.loadShared();                                 // dashboards.json committed next to index.html (Pages build)
     await ATS.tests.restore();                                   // test cases from an earlier Jira pull / import
     let start = "programme";
     try { start = sessionStorage.getItem("ats_last_view") || "programme"; } catch (e) {}

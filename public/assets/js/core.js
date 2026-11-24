@@ -389,7 +389,7 @@
         const buf = await readBuffer(f);
         const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
         let kind = null;
-        if (ATS.tests && ATS.tests.detect(wb)) { snaps.push({ f, parsed: ATS.tests.parse(wb) }); report.push({ name: f.name, kind: "tests", dir: dirOf(f), note: `Test management snapshot · ${snaps[snaps.length - 1].parsed.cases.length} test cases` }); continue; }
+        if (ATS.tests && ATS.tests.detect(wb)) { snaps.push({ f, parsed: ATS.tests.parse(wb) }); report.push({ name: f.name, kind: "tests", dir: dirOf(f), note: `Test management snapshot · ${snaps[snaps.length - 1].parsed.total} test cases in ${snaps[snaps.length - 1].parsed.boards.length} dashboard(s)` }); continue; }
         if (ATS.kpi && ATS.kpi.detect(wb)) kind = "kpi";
         else if (ATS.poap && ATS.poap.detect && ATS.poap.detect(wb)) kind = "poap";
         else if (ATS.raid && ATS.raid.detect(wb)) kind = "raid";

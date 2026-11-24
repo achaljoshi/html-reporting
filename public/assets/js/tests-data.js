@@ -69,7 +69,7 @@
       pf = pmap[String(pf || "").toLowerCase()] || pf || "Unassigned";
       let topic;
       if (cfg.topicBy === "component") topic = vals(f.components)[0];
-      else if (cfg.topicBy === "label") topic = vals(f.labels)[0];
+      else if (cfg.topicBy === "label") { const own = lc(cfg.topicLabels || []), ls = vals(f.labels); topic = ls.find((l) => own.includes(l.toLowerCase())) || ls[0]; }
       else if (cfg.topicBy === "fixVersion") topic = vals(f.fixVersions)[0];
       else if (cfg.topicBy === "field") topic = val(f[cfg.topicField]);
       else topic = "General";
@@ -108,6 +108,33 @@
       autoPassRate: autoExec ? autoPass / autoExec : null, manPassRate: manExec ? manPass / manExec : null,
     };
   };
+  // ------------------------------------------------------------ readiness against targets (percent numbers, e.g. {pass:85, exec:80})
+  // each criterion: met -> "ok"; missed by up to 15 points -> "near"; further -> "far". The overall level is the worst one.
+  const RANK = { ok: 0, near: 1, far: 2 };
+  const crit = (have, want) => (have == null ? "far" : want - have * 100 <= 0 ? "ok" : want - have * 100 <= 15 ? "near" : "far");
+  T.health = function (c, tg) {
+    tg = tg || { pass: 85, exec: 80 };
+    if (!c.planned) return { level: "none", exec: "far", pass: "far" };
+    if (!c.executed) return { level: "none", exec: crit(c.execPct, tg.exec), pass: "far" };      // nothing run yet: not started, not "failing"
+    const e = crit(c.execPct, tg.exec), p = crit(c.passRate, tg.pass);
+    return { level: RANK[e] >= RANK[p] ? e : p, exec: e, pass: p };
+  };
+  // overall verdict + the reasons, and the topics that need attention (worst first)
+  T.readiness = function (cases, tg) {
+    tg = tg || { pass: 85, exec: 80 };
+    const c = T.count(cases), h = T.health(c, tg), reasons = [];
+    if (c.planned) {
+      reasons.push(`Executed ${Math.round((c.execPct || 0) * 100)}% of planned tests (target ${tg.exec}%)`);
+      if (c.executed) reasons.push(`Pass rate ${Math.round((c.passRate || 0) * 100)}% of executed (target ${tg.pass}%)`);
+      if (c.failed || c.blocked) reasons.push(`${c.failed} failed, ${c.blocked} blocked`);
+    }
+    const topics = Array.from(T.group(cases, (x) => x.topic)).map(([name, arr]) => { const n = T.count(arr); return { name, n, h: T.health(n, tg), tests: arr.length }; });
+    const attention = topics.filter((t) => t.n.planned && (t.h.level === "far" || t.h.level === "near"))
+      .sort((a, b) => RANK[b.h.level] - RANK[a.h.level] || (b.n.failed + b.n.blocked) - (a.n.failed + a.n.blocked) || (a.n.execPct || 0) - (b.n.execPct || 0));
+    const label = { ok: "On track", near: "At risk", far: "Off track", none: c.planned ? "Not started" : "No tests" }[h.level];
+    return { level: h.level, label, c, reasons, topics, attention, score: c.planned ? c.passed / c.planned : null };
+  };
+
   T.group = function (cases, fn) { const m = new Map(); cases.forEach((c) => { const k = fn(c); if (!m.has(k)) m.set(k, []); m.get(k).push(c); }); return m; };
   T.filter = function (cases, f) {
     f = f || {};
@@ -124,30 +151,50 @@
   };
 
   // ------------------------------------------------------------ state, persistence, history
-  T.state = { cases: [], pulledAt: null, source: null, jql: "", history: [] };
+  // one state per dashboard ("board"); T.state is always the active board's state
+  const blankState = () => ({ cases: [], pulledAt: null, source: null, jql: "", history: [] });
+  T.boards = { all: blankState() };
+  T.boardId = "all";
+  T.state = T.boards.all;
   T.has = () => T.state.cases.length > 0;
+  T.use = (id) => { T.boardId = id || "all"; T.state = T.boards[T.boardId] || (T.boards[T.boardId] = blankState()); return T.state; };
+  T.board = (id) => T.boards[id] || null;
+  T.allCases = () => Object.keys(T.boards).reduce((a, k) => a.concat(T.boards[k].cases), []);
+  T.dropBoard = (id) => { delete T.boards[id]; if (T.boardId === id) T.use(Object.keys(T.boards)[0] || "all"); persist(); };
 
   const DB = "ats-tests";
   const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("s"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const persist = () => { if (typeof indexedDB === "undefined") return Promise.resolve(); return idb().then((db) => { db.transaction("s", "readwrite").objectStore("s").put(T.state, "tests"); }).catch((e) => console.warn("Could not save test data", e)); };
+  const persist = () => { if (typeof indexedDB === "undefined") return Promise.resolve(); return idb().then((db) => { db.transaction("s", "readwrite").objectStore("s").put(T.boards, "boards"); }).catch((e) => console.warn("Could not save test data", e)); };
   T.restore = async function () {
     try {
       const db = await idb();
-      const s = await new Promise((res) => { const q = db.transaction("s").objectStore("s").get("tests"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); });
-      if (s && Array.isArray(s.cases)) T.state = Object.assign({ cases: [], pulledAt: null, source: null, jql: "", history: [] }, s);
+      const get = (k) => new Promise((res) => { const q = db.transaction("s").objectStore("s").get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); });
+      let boards = await get("boards");
+      if (!boards) { const old = await get("tests"); if (old && Array.isArray(old.cases)) boards = { all: old }; }    // data saved before dashboards existed
+      if (boards && typeof boards === "object") {
+        T.boards = {};
+        Object.keys(boards).forEach((id) => { const b = boards[id]; if (b && Array.isArray(b.cases)) T.boards[id] = Object.assign(blankState(), b); });
+        if (!Object.keys(T.boards).length) T.boards = { all: blankState() };
+      }
     } catch (e) { /* no stored test data */ }
+    T.use(ATS.dash ? ATS.dash.activeId() : "all");
     T.applyFeed();
-    return T.has();
+    return T.allCases().length > 0;
   };
   // Confluence page list shown on the Test Management > Documentation tab
+  T.docsData = () => T.state.docs || (Object.keys(T.boards).map((k) => T.boards[k].docs).find(Boolean) || null);
   T.setDocs = function (pages) { T.state.docs = { pages, fetchedAt: new Date().toISOString() }; persist(); ATS.emit("tests"); ATS.emit("data"); };
   // after the status mapping changes: recompute every test case's bucket from its Jira status (keeps the pull time)
   T.remapStatuses = function () {
-    const cfg = S.get("tests");
-    T.state.cases.forEach((c) => { const b = T.bucketFor(c.status, cfg); c.bucket = b.bucket; c.mapped = b.mapped; });
-    T.setCases(T.state.cases, { source: T.state.source, pulledAt: T.state.pulledAt, jql: T.state.jql });
+    const cfg = S.get("tests"), keep = T.boardId;
+    Object.keys(T.boards).forEach((id) => {
+      const b = T.boards[id]; if (!b.cases.length) return;
+      b.cases.forEach((c) => { const m = T.bucketFor(c.status, cfg); c.bucket = m.bucket; c.mapped = m.mapped; });
+      T.use(id); T.setCases(b.cases, { source: b.source, pulledAt: b.pulledAt, jql: b.jql });
+    });
+    T.use(keep);
   };
-  T.clear = async function () { T.state = { cases: [], pulledAt: null, source: null, jql: "", history: [] }; await persist(); T.applyFeed(); ATS.emit("tests"); ATS.emit("data"); };
+  T.clear = async function () { T.boards[T.boardId] = blankState(); T.use(T.boardId); await persist(); T.applyFeed(); ATS.emit("tests"); ATS.emit("data"); };
 
   const histRows = (cases) => {
     const rows = [];
@@ -171,16 +218,23 @@
 
   // ------------------------------------------------------------ the KPI feed
   // One row per (portfolio, topic, week): the latest saved counts for that week. Same shape as a Topic_Progress row.
+  // the Weekly Report is fed from ONE dashboard (Settings → Test mapping); by default the first one
+  T.feedBoard = function () {
+    const list = ATS.dash ? ATS.dash.list() : [], pick = S.get("tests.feedDashboard");
+    const id = (list.find((d) => d.id === pick) || list[0] || { id: "all" }).id;
+    return T.boards[id] || null;
+  };
   T.feedRows = function () {
-    const byWeek = new Map();
-    T.state.history.forEach((h) => byWeek.set(D.weekEnding(h.date), h));    // later dates in a week replace earlier ones
+    const b = T.feedBoard(), byWeek = new Map();
+    if (!b) return [];
+    b.history.forEach((h) => byWeek.set(D.weekEnding(h.date), h));    // later dates in a week replace earlier ones
     const out = [];
     byWeek.forEach((h, we) => h.rows.forEach((r) => out.push({ row: null, weekEnding: we, topic: r[1], phase: "Jira", planned: r[2], designed: r[3], passed: r[4], failed: r[5], blocked: r[6], comments: "From Jira", source: "jira", _pf: r[0] })));
     return out;
   };
   // Replaces Jira-sourced rows in each loaded portfolio's Topic_Progress (Excel rows are never touched). Silent: callers emit.
   T.applyFeed = function () {
-    const on = S.get("tests.feedKpi") && T.has(), rows = on ? T.feedRows() : [];
+    const fb = T.feedBoard(), on = S.get("tests.feedKpi") && fb && fb.cases.length > 0, rows = on ? T.feedRows() : [];
     Object.keys(ATS.store.portfolios || {}).forEach((name) => {
       const p = ATS.store.portfolios[name], k = p && p.kpi;
       if (!k || !k.topicProgress) return;
@@ -190,8 +244,8 @@
     });
   };
   T.feedSummary = function () {
-    const names = new Set(ATS.portfolioNames().map((n) => n.toLowerCase()));
-    const pfs = Array.from(new Set(T.state.cases.map((c) => c.portfolio)));
+    const names = new Set(ATS.portfolioNames().map((n) => n.toLowerCase())), fb = T.feedBoard();
+    const pfs = Array.from(new Set((fb ? fb.cases : []).map((c) => c.portfolio)));
     return { matched: pfs.filter((p) => names.has(p.toLowerCase())), unmatched: pfs.filter((p) => !names.has(p.toLowerCase())) };
   };
   ATS.on("data", () => T.applyFeed());     // a freshly loaded folder replaces the portfolios: put the Jira rows back
@@ -236,46 +290,79 @@
   };
 
   // ------------------------------------------------------------ snapshot workbook (kept in the SharePoint folder so clients see the same numbers)
-  const HEAD = ["Key", "Summary", "Status", "Bucket", "Priority", "Portfolio", "Topic", "Automation", "Type", "Assignee", "Labels", "Components", "Created", "Updated", "URL"];
+  const HEAD = ["Key", "Summary", "Status", "Bucket", "Priority", "Portfolio", "Topic", "Automation", "Type", "Assignee", "Labels", "Components", "Created", "Updated", "URL", "Dashboard"];
+  // one workbook for every dashboard: Test_Cases / Test_History carry a Dashboard column, Test_Dashboards holds the definitions + pull details
   T.toWorkbook = function () {
-    const st = T.state, X = window.XLSX;
-    const wb = X.utils.book_new();
-    const cases = [HEAD].concat(st.cases.map((c) => [c.key, c.summary, c.status, c.bucket, c.priority, c.portfolio, c.topic, c.automation, c.type, c.assignee, c.labels, c.components, c.created, c.updated, c.url]));
+    const X = window.XLSX, wb = X.utils.book_new();
+    const ids = Object.keys(T.boards).filter((id) => T.boards[id].cases.length);
+    const defOf = (id) => (ATS.dash && ATS.dash.get(id)) || { id, name: id };
+    const cases = [HEAD], hist = [["Date", "Portfolio", "Topic", "TCs Planned", "TCs Designed", "Passed", "Failed", "Blocked", "Automated", "Dashboard"]];
+    const dash = [["Id", "Name", "Definition", "Pulled at", "Source", "JQL", "Test cases"]];
+    ids.forEach((id) => {
+      const b = T.boards[id], d = defOf(id);
+      b.cases.forEach((c) => cases.push([c.key, c.summary, c.status, c.bucket, c.priority, c.portfolio, c.topic, c.automation, c.type, c.assignee, c.labels, c.components, c.created, c.updated, c.url, id]));
+      b.history.forEach((h) => h.rows.forEach((r) => hist.push([h.date, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], id])));
+      const def = JSON.parse(JSON.stringify(d)); delete def.origin;
+      dash.push([id, d.name, JSON.stringify(def), b.pulledAt || "", b.source || "", b.jql || "", b.cases.length]);
+    });
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(cases), "Test_Cases");
-    const hist = [["Date", "Portfolio", "Topic", "TCs Planned", "TCs Designed", "Passed", "Failed", "Blocked", "Automated"]];
-    st.history.forEach((h) => h.rows.forEach((r) => hist.push([h.date, r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7]])));
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(hist), "Test_History");
-    const info = [["Field", "Value"], ["Source", st.source || ""], ["Pulled at", st.pulledAt || ""], ["JQL", st.jql || ""], ["Test cases", st.cases.length],
+    const first = ids.length ? T.boards[ids[0]] : blankState();
+    const info = [["Field", "Value"], ["Source", first.source || ""], ["Pulled at", first.pulledAt || ""], ["JQL", first.jql || ""], ["Test cases", cases.length - 1], ["Dashboards", ids.length],
       ["Note", "Written by the ATS dashboard (Test Management → Export snapshot). Put this file in the same folder as the other workbooks; Load program folder reads it. Do not rename the sheets."]];
     X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(info), "Test_Info");
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(dash), "Test_Dashboards");
     return wb;
   };
   T.download = (name) => window.XLSX.writeFile(T.toWorkbook(), name || "ATS_Test_Management.xlsx");
   T.detect = (wb) => !!(wb && wb.SheetNames && wb.SheetNames.includes("Test_Cases") && wb.SheetNames.includes("Test_History"));
   T.parse = function (wb) {
-    const X = window.XLSX, rows = (n) => X.utils.sheet_to_json(wb.Sheets[n], { defval: "" });
+    const X = window.XLSX, rows = (n) => (wb.Sheets[n] ? X.utils.sheet_to_json(wb.Sheets[n], { defval: "" }) : []);
     const pick = (r, k) => { const key = Object.keys(r).find((x) => x.toLowerCase() === k.toLowerCase()); return key == null ? "" : r[key]; };
     const iso = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v || ""));
-    const cases = rows("Test_Cases").map((r) => ({
-      key: String(pick(r, "Key")), summary: String(pick(r, "Summary")), status: String(pick(r, "Status")) || "(none)", bucket: BUCKET_IDS.includes(String(pick(r, "Bucket")).toLowerCase()) ? String(pick(r, "Bucket")).toLowerCase() : T.bucketFor(pick(r, "Status"), S.get("tests")).bucket,
-      mapped: true, priority: String(pick(r, "Priority")) || "None", portfolio: String(pick(r, "Portfolio")) || "Unassigned", topic: String(pick(r, "Topic")) || "Unassigned",
-      automation: ["automated", "candidate", "manual"].includes(String(pick(r, "Automation")).toLowerCase()) ? String(pick(r, "Automation")).toLowerCase() : "manual",
-      type: String(pick(r, "Type")), assignee: String(pick(r, "Assignee")) || "Unassigned", labels: String(pick(r, "Labels")), components: String(pick(r, "Components")),
-      created: iso(pick(r, "Created")), updated: iso(pick(r, "Updated")), url: String(pick(r, "URL")),
-    })).filter((c) => c.key);
+    const boards = new Map(), board = (id) => { if (!boards.has(id)) boards.set(id, { id, name: "", def: null, cases: [], history: [], pulledAt: null, source: "snapshot", jql: "" }); return boards.get(id); };
+    rows("Test_Cases").forEach((r) => {
+      const key = String(pick(r, "Key")); if (!key) return;
+      board(String(pick(r, "Dashboard")) || "all").cases.push({
+        key, summary: String(pick(r, "Summary")), status: String(pick(r, "Status")) || "(none)", bucket: BUCKET_IDS.includes(String(pick(r, "Bucket")).toLowerCase()) ? String(pick(r, "Bucket")).toLowerCase() : T.bucketFor(pick(r, "Status"), S.get("tests")).bucket,
+        mapped: true, priority: String(pick(r, "Priority")) || "None", portfolio: String(pick(r, "Portfolio")) || "Unassigned", topic: String(pick(r, "Topic")) || "Unassigned",
+        automation: ["automated", "candidate", "manual"].includes(String(pick(r, "Automation")).toLowerCase()) ? String(pick(r, "Automation")).toLowerCase() : "manual",
+        type: String(pick(r, "Type")), assignee: String(pick(r, "Assignee")) || "Unassigned", labels: String(pick(r, "Labels")), components: String(pick(r, "Components")),
+        created: iso(pick(r, "Created")), updated: iso(pick(r, "Updated")), url: String(pick(r, "URL")),
+      });
+    });
     const byDate = new Map();
     rows("Test_History").forEach((r) => {
       const d = iso(pick(r, "Date")).slice(0, 10); if (!d) return;
-      if (!byDate.has(d)) byDate.set(d, []);
-      byDate.get(d).push([String(pick(r, "Portfolio")), String(pick(r, "Topic")), +pick(r, "TCs Planned") || 0, +pick(r, "TCs Designed") || 0, +pick(r, "Passed") || 0, +pick(r, "Failed") || 0, +pick(r, "Blocked") || 0, +pick(r, "Automated") || 0]);
+      const id = String(pick(r, "Dashboard")) || "all", k = id + "\u0001" + d;
+      if (!byDate.has(k)) byDate.set(k, { id, date: d, rows: [] });
+      byDate.get(k).rows.push([String(pick(r, "Portfolio")), String(pick(r, "Topic")), +pick(r, "TCs Planned") || 0, +pick(r, "TCs Designed") || 0, +pick(r, "Passed") || 0, +pick(r, "Failed") || 0, +pick(r, "Blocked") || 0, +pick(r, "Automated") || 0]);
     });
-    const history = Array.from(byDate, ([date, hr]) => ({ date, rows: hr })).sort((a, b) => (a.date < b.date ? -1 : 1));
+    byDate.forEach((h) => board(h.id).history.push({ date: h.date, rows: h.rows }));
+    boards.forEach((b) => b.history.sort((x, y) => (x.date < y.date ? -1 : 1)));
     const info = {}; rows("Test_Info").forEach((r) => { info[String(pick(r, "Field"))] = pick(r, "Value"); });
-    return { cases, history, pulledAt: info["Pulled at"] ? String(info["Pulled at"]) : null, jql: String(info.JQL || ""), source: "snapshot" };
+    rows("Test_Dashboards").forEach((r) => {
+      const id = String(pick(r, "Id")), b = board(id);
+      b.name = String(pick(r, "Name")); b.pulledAt = pick(r, "Pulled at") ? String(pick(r, "Pulled at")) : null; b.jql = String(pick(r, "JQL"));
+      try { b.def = JSON.parse(String(pick(r, "Definition"))); } catch (e) { b.def = null; }
+    });
+    const list = Array.from(boards.values());
+    list.forEach((b) => { if (!b.pulledAt) b.pulledAt = (info["Pulled at"] && b.id === list[0].id ? String(info["Pulled at"]) : null) || (b.history.length ? b.history[b.history.length - 1].date + "T00:00:00.000Z" : null); if (!b.jql && b.id === list[0].id) b.jql = String(info.JQL || ""); });
+    const total = list.reduce((n, b) => n + b.cases.length, 0);
+    return { boards: list, total, cases: list.length ? list[0].cases : [], history: list.length ? list[0].history : [], pulledAt: list.length ? list[0].pulledAt : null, jql: list.length ? list[0].jql : "", source: "snapshot" };
   };
-  // a snapshot workbook found in the loaded folder (or chosen by hand) becomes the test data
+  // a snapshot workbook found in the loaded folder (or chosen by hand) becomes the test data for each dashboard it contains.
+  // Dashboard definitions in it are added as shared ones (they never replace a dashboard you edited yourself).
   T.adoptSnapshot = function (parsed) {
-    T.state.history = parsed.history || [];
-    return T.setCases(parsed.cases, { source: "snapshot", pulledAt: parsed.pulledAt || (parsed.history.length ? parsed.history[parsed.history.length - 1].date + "T00:00:00.000Z" : null), jql: parsed.jql, history: parsed.history });
+    const keep = T.boardId;
+    if (ATS.dash) ATS.dash.importDefs(parsed.boards.filter((b) => b.def).map((b) => Object.assign({}, b.def, { id: b.id })), "shared");
+    parsed.boards.forEach((b) => {
+      if (ATS.dash && !ATS.dash.get(b.id)) ATS.dash.importDefs([{ id: b.id, name: b.name || b.id }], "shared");
+      T.use(b.id);
+      T.state.history = b.history;
+      T.setCases(b.cases, { source: "snapshot", pulledAt: b.pulledAt || null, jql: b.jql, history: b.history });
+    });
+    T.use(ATS.dash && ATS.dash.get(keep) ? keep : (ATS.dash ? ATS.dash.activeId() : keep));
+    return parsed.total;
   };
 })();

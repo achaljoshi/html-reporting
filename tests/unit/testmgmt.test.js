@@ -7,7 +7,7 @@ const { createServer } = require('../../tools/mock_jira.js');
 
 const S = ATS.settings, T = ATS.tests, A = ATS.atl, K = ATS.kpi;
 const DEF = () => JSON.parse(JSON.stringify(S.DEFAULTS.tests));
-const reset = () => { S.reset(); T.state = { cases: [], pulledAt: null, source: null, jql: '', history: [] }; ATS.store.portfolios = {}; ATS.store.order = []; };
+const reset = () => { S.reset(); ATS.dash.reset(); T.boards = { all: { cases: [], pulledAt: null, source: null, jql: '', history: [] } }; T.use('all'); ATS.store.portfolios = {}; ATS.store.order = []; };
 const issue = (key, f) => ({ key, fields: Object.assign({ summary: 's ' + key, status: { name: 'Passed' }, priority: { name: 'High' }, labels: [], components: [{ name: 'Claims' }], issuetype: { name: 'Test' }, project: { key: key.split('-')[0] } }, f) });
 
 test('settings: defaults, set/get, tokens are never in the exported file, a wrong file is refused', () => {

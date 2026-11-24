@@ -45,6 +45,28 @@ You can try the whole flow without Jira: `node tools/mock_jira.js` starts a pret
 Click any tile, slice, bar or heat-map cell: the panel below shows **how many test cases match** and lists them with links to Jira.
 Each pull adds a point to the trends (one per day is kept), so pull weekly.
 
+## 4a. Dashboards (many views of your test cases)
+
+Test cases carry many labels, so Test Management has **dashboards**: named views, each with its own way of finding test cases, its own topic grouping and its own targets. Use the chips under the title to switch; **+ New dashboard** makes another; **Edit dashboard** changes the current one.
+
+- **How its tests are found:** build it from projects, issue types, labels (any of / all of), components and an optional extra JQL clause, or write your own JQL. The exact JQL is shown before you save. Leave "Write my own JQL" empty to use the default JQL from Settings.
+- **Find labels:** type a few letters and press Search Jira to list matching labels (needs the connection to allow it); labels already seen in pulled tests are offered as chips.
+- **Pull:** *Pull from Jira* reads the current dashboard, *Pull all* reads every dashboard. Each dashboard keeps its own data and its own history for the trend.
+- **Targets:** "executed % of planned" and "pass rate %". The Overview verdict compares against them: **On track** when both are met, **At risk** when one is short by up to 15 points, **Off track** when further away, **Not started** when nothing has run. The ring shows passed / planned.
+- **Weekly Report feed:** fed from one dashboard only (Settings → Test mapping → Feed it from the dashboard; default the first), so overlapping labels never double count.
+
+### Where dashboards are saved when the app is published
+
+A published page (GitLab Pages) is static: nothing can be written back to it. Dashboard definitions therefore live in three places, from most to least convenient for a team:
+
+| Where | How | Who sees it |
+|---|---|---|
+| This browser | automatic (localStorage) | only you, on this computer |
+| `dashboards.json` in the repo | Edit dashboard → *Export dashboards*, save the file as `dashboards.json` in the repo root (next to `index.html`), commit, run `npm run pages`. The build copies it into `public/` and the app loads it on start-up | everyone who opens the published site |
+| The snapshot workbook | *Export snapshot* writes one `ATS_Test_Management.xlsx` with every dashboard's data **and** its definition; keep it in the SharePoint folder | everyone who loads that folder |
+
+Shared dashboards show a "shared" badge. If someone edits one, the edit becomes their own copy and later shared updates no longer overwrite it. Tokens are never part of any of these files.
+
 ## 5. Feeding the Weekly Report / Monthly Council
 Settings → Test mapping → **Feed Jira test counts into the Test Execution Progress KPI**.
 * For each portfolio whose name matches, per topic and week: planned = all tests except skipped, designed = planned minus drafts, passed / failed / blocked from the statuses.

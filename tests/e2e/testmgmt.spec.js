@@ -100,11 +100,11 @@ test('pull from Jira: tiles, drill-down count, chart click, mapping, snapshot ex
   const pt = await page.evaluate(() => { const ch = Chart.getChart('tm-c-status'), el = ch.getDatasetMeta(0).data[0], r = ch.canvas.getBoundingClientRect(), p = el.tooltipPosition(); return { x: r.left + p.x, y: r.top + p.y }; });
   await page.mouse.click(pt.x, pt.y);
   await expect(page.locator('#tm-drill .tm-bignum b')).toHaveText(String(counts.passed));
-  // a stacked bar segment drills into topic + status (let the smooth scroll from the last click settle first)
-  await page.locator('#tm-c-topic').scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-  const bar = await page.evaluate(() => { const ch = Chart.getChart('tm-c-topic'), meta = ch.getDatasetMeta(0), el = meta.data[0], r = ch.canvas.getBoundingClientRect(), p = el.tooltipPosition(); return { x: r.left + p.x, y: r.top + p.y, topic: ch.data.labels[0] }; });
-  await page.mouse.click(bar.x, bar.y);
-  await expect(page.locator('#tm-drill .tm-chip').first()).toContainText(bar.topic);
+  // a health-map tile drills into that topic (let the smooth scroll from the last click settle first)
+  await page.locator('.tm-tile2').first().scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+  const topic = await page.locator('.tm-tile2').first().locator('b').innerText();
+  await page.locator('.tm-tile2').first().click();
+  await expect(page.locator('#tm-drill .tm-chip').first()).toContainText(topic);
   // automation section and its candidates list
   await page.locator('[data-tab="automation"]').click();
   await expect(page.locator('.tm-tiles')).toContainText('Automation candidates');
@@ -198,5 +198,84 @@ test('Confluence documents are listed on the Documentation tab', async ({ page }
   await expect(page.locator('#tm-body')).toContainText('Test Plan - UAT');
   await expect(page.locator('#tm-body')).toContainText('Test Strategy v3');
   await expect(page.locator('#tm-body')).not.toContainText('Team Retro');
+  expect(errors).toEqual([]);
+});
+
+test('Overview leads with a verdict, the topics that need attention and a clickable health map', async ({ page }) => {
+  const errors = await open(page);
+  await configureJira(page, base, 'good-token');
+  await nav(page, 'tests'); await page.locator('#tm-pull').click();
+  await expect(page.locator('.tm-hero .tm-verdict h3')).toBeVisible();
+  await expect(page.locator('.tm-hero')).toContainText('Targets for All tests: executed ≥ 80%, pass rate ≥ 85%');
+  const lvl = await page.evaluate(() => ATS.tests.readiness(ATS.tests.state.cases, ATS.dash.active().targets).label);
+  await expect(page.locator('.tm-hero .tm-lvpill')).toContainText(lvl);
+  expect(await page.locator('.tm-att').count()).toBeGreaterThan(0);
+  expect(await page.locator('.tm-tile2').count()).toBeGreaterThan(5);
+  await page.locator('.tm-att').first().click();                                    // needs-attention card drills into its topic
+  await expect(page.locator('#tm-drill .tm-chip').first()).toBeVisible();
+  // lowering the targets changes the verdict
+  await page.locator('.tm-hero [data-act="editboard"]').click();
+  await page.fill('#ed-t-exec', '10'); await page.fill('#ed-t-pass', '10');
+  await page.locator('[data-act="edsave"]').click();
+  await expect(page.locator('.tm-hero .tm-lvpill')).toContainText('On track');
+  expect(errors).toEqual([]);
+});
+
+test('dashboards: build one from labels, pull only those tests, switch, keep it after a reload, export and import', async ({ page }) => {
+  const errors = await open(page);
+  await configureJira(page, base, 'good-token');
+  await nav(page, 'tests');
+  await page.locator('#tm-pull').click();
+  await expect(page.locator('#tm-sub')).toContainText('420 test cases');
+  const reg = await page.evaluate(() => ATS.tests.state.cases.filter((c) => c.labels.split(', ').includes('regression')).length);
+  // new dashboard from the regression label
+  await page.locator('[data-act="newboard"]').click();
+  await page.fill('#ed-name', 'Regression pack'); await page.fill('#ed-labels', 'regression');
+  await expect(page.locator('#ed-prev')).toHaveText('issuetype = "Test" AND labels = "regression"');
+  await page.locator('[data-act="edsavepull"]').click();
+  await expect(page.locator('#tm-sub')).toContainText(reg + ' test cases');
+  await expect(page.locator('.tm-board.active')).toContainText('Regression pack');
+  // the label finder asks Jira, and a suggestion fills the field
+  await page.locator('button[data-act="editboard"]').click();
+  await page.fill('#ed-lq', 'smo'); await page.locator('[data-act="findlabels"]').click();
+  await page.locator('.tm-lchip', { hasText: 'smoke' }).click();
+  await expect(page.locator('#ed-labels')).toHaveValue('regression, smoke');
+  await page.locator('[data-act="edcancel"]').click();
+  // switching dashboards swaps the numbers; each keeps its own data
+  await page.locator('.tm-board', { hasText: 'All tests' }).click();
+  await expect(page.locator('#tm-sub')).toContainText('420 test cases');
+  await page.locator('.tm-board', { hasText: 'Regression pack' }).click();
+  await expect(page.locator('#tm-sub')).toContainText(reg + ' test cases');
+  // reload: dashboards and their data come back
+  await page.reload(); await page.waitForSelector('.nav-item'); await nav(page, 'tests');
+  await expect(page.locator('.tm-board')).toHaveCount(3);                           // All tests, Regression pack, + New
+  await expect(page.locator('.tm-board.active')).toContainText('Regression pack');
+  await expect(page.locator('#tm-sub')).toContainText(reg + ' test cases');
+  // export dashboards, delete the dashboard, import the file again
+  await page.locator('button[data-act="editboard"]').click();
+  const dl = page.waitForEvent('download'); await page.locator('[data-act="expdash"]').click();
+  const file = await dl; expect(file.suggestedFilename()).toBe('dashboards.json');
+  const path = await file.path();
+  page.once('dialog', (d) => d.accept()); await page.locator('[data-act="eddel"]').click();
+  await expect(page.locator('.tm-board')).toHaveCount(2);
+  await page.locator('button[data-act="editboard"]').click();
+  await page.setInputFiles('#ed-file', path);
+  await expect(page.locator('.tm-board')).toHaveCount(3);
+  // pull all dashboards in one go; a snapshot carries both
+  await page.locator('#tm-pullall').click();
+  await expect(page.locator('.tm-board', { hasText: 'Regression pack' }).locator('em')).toHaveText(String(reg));
+  const dl2 = page.waitForEvent('download'); await page.locator('#tm-export').click(); await dl2;
+  expect(errors).toEqual([]);
+});
+
+test('dashboard definitions in a snapshot reach a client who only loads the folder', async ({ page }) => {
+  const errors = await open(page);
+  await loadSample(page);
+  await nav(page, 'tests');
+  await expect(page.locator('.tm-board')).toHaveCount(4);                           // All tests, Regression pack, Smoke and UAT, + New
+  await expect(page.locator('.tm-board', { hasText: 'Regression pack' })).toBeVisible();
+  await page.locator('.tm-board', { hasText: 'Smoke and UAT' }).click();
+  await expect(page.locator('.tm-hero')).toContainText('Targets for Smoke and UAT: executed ≥ 90%, pass rate ≥ 95%');
+  expect(await page.locator('.tm-tile2').count()).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });

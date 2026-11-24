@@ -82,6 +82,12 @@
   A.jiraFields = async () => (await A.get("jira", "/rest/api/2/field")).map((f) => ({ id: f.id, name: f.name, custom: !!f.custom })).sort((a, b) => a.name.localeCompare(b.name));
   A.jiraProjects = async () => (await A.get("jira", "/rest/api/2/project")).map((p) => ({ key: p.key, name: p.name }));
 
+  // label names starting with (or containing) the typed text, for the dashboard editor. Jira DC: the JQL autocomplete endpoint.
+  A.jiraLabels = async function (text) {
+    const r = await A.get("jira", "/rest/api/2/jql/autocompletedata/suggestions", { fieldName: "labels", fieldValue: text || "" });
+    return (r.results || []).map((x) => String(x.value || x.displayName || "").replace(/<\/?b>/g, "")).filter(Boolean);
+  };
+
   // all issues for a JQL, 100 at a time. onProgress(done, total)
   A.jiraSearch = async function (jql, fields, onProgress) {
     const out = []; let start = 0, total = null; const LIMIT = 10000;
