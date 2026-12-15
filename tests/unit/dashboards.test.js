@@ -162,3 +162,12 @@ test('health map colouring: by both targets, by pass rate only, by execution onl
   assert.equal(T.tileLevel(T.count(mk('ready', 5)), tg, 'pass'), 'none');
   assert.equal(T.tileLevel(T.count([]), tg, 'target'), 'none');
 });
+
+test('samples/dashboards.sample.json is a valid dashboards file', () => {
+  reset();
+  const file = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../../samples/dashboards.sample.json'), 'utf8'));
+  const r = D.importObject(file);
+  assert.deepEqual(r, { added: 2, updated: 1 });
+  assert.equal(D.get('regression').source.labels, 'regression'); assert.equal(D.get('smoke-uat').targets.pass, 95);
+  reset();
+});

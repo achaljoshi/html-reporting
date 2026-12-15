@@ -27,7 +27,7 @@ Until then, either:
 * run the small connector on your computer (`tools/atlassian_connector.js`, instructions at the top of that file) and put `http://localhost:8787/jira` in **Connector URL**; or
 * in Jira use *Export → CSV (all fields)* (or save the `/rest/api/2/search` JSON) and use **Import file** on Test Management.
 
-You can try the whole flow without Jira: `node tools/mock_jira.js` starts a pretend Jira with fictional test cases (URL `http://localhost:8790`, token `test-token`).
+You can try the whole flow without Jira: `node samples/jira-demo/mock_jira.js` starts a pretend Jira with fictional test cases (URL `http://localhost:8790`, token `test-token`).
 
 ## 3. Test mapping (Settings → Test mapping)
 * **Portfolio**: by Jira project key (default), first component, a label, a custom field, or one portfolio for everything. Add lines `ABC = Child Benefit` so names match the dashboard's portfolios.

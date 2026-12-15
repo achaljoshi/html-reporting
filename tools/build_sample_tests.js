@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "..");
 global.window = global;
 global.XLSX = require(path.join(root, "assets/lib/xlsx.full.min.js"));
 ["core.js", "settings.js", "dashboards.js", "tests-data.js"].forEach((f) => require(path.join(root, "assets/js", f)));
-const { buildIssues } = require("./mock_jira.js");
+const { buildIssues } = require("../samples/jira-demo/mock_jira.js");
 const ATS = global.ATS, T = ATS.tests;
 const cfg = Object.assign({}, ATS.settings.get("tests"), { portfolioMap: "CB = Child Benefit\nCDS = Customs Declaration Service\nPAYE = PAYE\nSA = Self Assessment\nVAT = VAT" });
 const now = T.normalise(buildIssues(), cfg, "https://jira.example.com");

@@ -137,7 +137,7 @@ ATS_Dashboard/
 │   └── Self Assessment/            ←   (also has a sample POAP + RAID log)
 ├── ATS_Program/                    ← put YOUR portfolio folders here (see section 2; git-ignored)
 ├── assets/                         ← code + bundled libraries (SheetJS, Chart.js, PptxGenJS, html2canvas, jsPDF) + `pptx-template.js` (the client PowerPoint theme) — all offline
-├── samples/                        ← fictional sample portfolios; load them from the app to look around (also downloadable from the site as a zip)
+├── samples/                        ← fictional samples only: portfolios, test snapshot, dashboards.sample.json, a pretend Jira (see samples/README.md)
 ├── tools/                          ← schema docs, guide builder, QA server
 └── presentation/                   ← the intro deck
 ```
@@ -205,4 +205,4 @@ Put a screenshot (*Insert → Pictures*) or an email (*Insert → Object → Cre
 * **Test Management** (sidebar → Quality): **Pull from Jira** reads your test cases and their status, then shows clickable charts (status, topic, portfolio, priority, trend), an execution heat-map and an Automation section. Every click shows the number of matching test cases and lists them.
 * Optional: feed the counts into the Weekly Report / Monthly Council *Test Execution Progress* KPI (Settings → Test mapping).
 * Clients need no Jira access: **Export snapshot** writes `ATS_Test_Management.xlsx`; keep it in the shared folder and it loads with the rest.
-* Full guide, including what to ask your Jira admin if the browser is blocked (CORS): `docs/SETTINGS_AND_TEST_MANAGEMENT.md`. Try it without Jira: `node tools/mock_jira.js`.
+* Full guide, including what to ask your Jira admin if the browser is blocked (CORS): `docs/SETTINGS_AND_TEST_MANAGEMENT.md`. Try it without Jira: `node samples/jira-demo/mock_jira.js`.

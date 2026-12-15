@@ -6,7 +6,8 @@ const { ATS, XLSX, kpiSamples, readWb } = require('../helpers/app');
 
 const K = ATS.kpi, D = ATS.date;
 const sample = () => readWb(kpiSamples().find((x) => x.folder === 'PAYE').file);
-const withUpdates = (wb, rows) => { wb.Sheets.Updates = XLSX.utils.aoa_to_sheet([['Updates'], ['x'], ['x'], [], ['Week Ending', 'KPI', 'Update', 'Owner', 'Notes']].concat(rows)); wb.SheetNames.push('Updates'); return wb; };
+const noUpdates = (wb) => { delete wb.Sheets.Updates; wb.SheetNames = wb.SheetNames.filter((n) => n !== 'Updates'); return wb; };
+const withUpdates = (wb, rows) => { noUpdates(wb); wb.Sheets.Updates = XLSX.utils.aoa_to_sheet([['Updates'], ['x'], ['x'], [], ['Week Ending', 'KPI', 'Update', 'Owner', 'Notes']].concat(rows)); wb.SheetNames.push('Updates'); return wb; };
 
 test('combinePeriod: weeks and months span from the first start to the last end, label and previous period follow', () => {
   const one = K.combinePeriod('week', ['2026-09-11']);
@@ -37,7 +38,7 @@ test('two weeks combined: flow measures add up, cumulative ones read at the end,
 });
 
 test('Updates sheet: parsed, matched to the KPI by name, limited to the weeks ticked; older workbooks without it still load', () => {
-  assert.deepEqual(K.parse(sample()).updates, [], 'no Updates sheet = no updates');
+  assert.deepEqual(K.parse(noUpdates(sample())).updates, [], 'no Updates sheet = no updates');
   const wb = withUpdates(sample(), [
     [new Date(Date.UTC(2026, 8, 11)), 'Test Execution Progress', 'Point one\nsecond line', 'Alex'],
     [new Date(Date.UTC(2026, 8, 18)), 'test execution progress', 'Point two', ''],
@@ -58,4 +59,16 @@ test('Commentary rows of several weeks are combined without repeating a line', (
   data.commentary.push({ row: 2, weekEnding: '2026-09-18', kpi: 'Defect Aging', highlights: 'B\nC', concern: '', actions: '', exec: 'Second', ragOverride: '', positionOverride: '' });
   const r = K.computeAll(data, K.combinePeriod('week', ['2026-09-11', '2026-09-18']), { today: '2099-01-01', withPrev: false }).byKey.aging;
   assert.deepEqual(r.highlights, ['A', 'B', 'C']); assert.equal(r.exec, 'First\n\nSecond'); assert.equal(r.src.highlights, 'excel');
+});
+
+test('the sample workbooks demonstrate the Updates sheet, several organisations and a roster longer than 14', () => {
+  const folders = kpiSamples();
+  assert.ok(folders.length >= 5);
+  folders.forEach((s) => {
+    const d = K.parse(readWb(s.file));
+    assert.ok(d.updates.length >= 5, s.folder + ' has Updates');
+    assert.ok(new Set(d.resourcing.map((r) => r.org)).size >= 2, s.folder + ' has several organisations');
+    assert.ok(d.readiness.some((r) => /\n/.test(r.notes)), s.folder + ' has a Readiness note with a line break');
+  });
+  assert.ok(K.parse(readWb(folders.find((x) => x.folder === 'Customs Declaration Service').file)).resourcing.length > 14);
 });

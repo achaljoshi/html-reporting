@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* A pretend Jira Data Center + Confluence with FICTIONAL test cases, for trying the dashboard's Settings / Test Management pages and for tests.
-   usage: node tools/mock_jira.js [port=8790] [--no-cors]      then in Settings use  Jira URL http://localhost:8790  token  test-token
+   usage: node samples/jira-demo/mock_jira.js [port=8790] [--no-cors]      then in Settings use  Jira URL http://localhost:8790  token  test-token
    (CORS is on by default, like a Jira that allows the dashboard's origin; --no-cors reproduces the blocked-browser case.) */
 "use strict";
 const http = require("http");

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ATS, XLSX, kpiSamples, readWb } = require('../helpers/app');
-const { createServer } = require('../../tools/mock_jira.js');
+const { createServer } = require('../../samples/jira-demo/mock_jira.js');
 
 const S = ATS.settings, T = ATS.tests, A = ATS.atl, K = ATS.kpi;
 const DEF = () => JSON.parse(JSON.stringify(S.DEFAULTS.tests));

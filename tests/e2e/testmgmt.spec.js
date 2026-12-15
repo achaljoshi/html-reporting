@@ -1,7 +1,7 @@
 // Settings (SharePoint / Jira / Confluence / mapping) and the Test Management page, against a local pretend Jira.
 const { test, expect } = require('@playwright/test');
 const { useFolderInput, loadSample } = require('../helpers/e2e.js');
-const { createServer } = require('../../tools/mock_jira.js');
+const { createServer } = require('../../samples/jira-demo/mock_jira.js');
 
 async function open(page) {
   const errors = [];

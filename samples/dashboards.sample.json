@@ -1,0 +1,32 @@
+{
+  "app": "ats-dashboards",
+  "version": 1,
+  "note": "Example of the dashboards file. In the app: Test Management > Edit dashboard > Export dashboards writes this format. To share dashboards with everyone who opens the published site, save your file as dashboards.json next to index.html and run npm run pages. Contains definitions only, never tokens or test data.",
+  "dashboards": [
+    {
+      "id": "all",
+      "name": "All tests",
+      "description": "Every test case found by the JQL in Settings.",
+      "color": "#0ea5a0",
+      "source": { "mode": "jql", "jql": "" },
+      "targets": { "exec": 80, "pass": 85 }
+    },
+    {
+      "id": "regression",
+      "name": "Regression pack",
+      "description": "Tests labelled regression.",
+      "color": "#6366f1",
+      "source": { "mode": "builder", "projects": "", "issueTypes": "Test", "labels": "regression", "labelMode": "any", "components": "", "extra": "" },
+      "group": { "topicBy": "component" },
+      "targets": { "exec": 80, "pass": 90 }
+    },
+    {
+      "id": "smoke-uat",
+      "name": "Smoke and UAT",
+      "description": "Tests labelled smoke or uat.",
+      "color": "#f5a524",
+      "source": { "mode": "builder", "projects": "", "issueTypes": "Test", "labels": "smoke, uat", "labelMode": "any", "components": "", "extra": "" },
+      "targets": { "exec": 90, "pass": 95 }
+    }
+  ]
+}
