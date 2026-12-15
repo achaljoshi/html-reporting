@@ -175,3 +175,20 @@ test('first visit shows no data, no demo button, and offers the sample zip; stal
   await expect(page.locator('#view-programme')).toContainText('Load your program data');
   expect(errors).toEqual([]);
 });
+
+test('Resource Position lists every role: a roster longer than 14 is not cut off', async ({ page }) => {
+  const errors = await openApp(page);
+  const r = await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0], data = ATS.store.portfolios[name].kpi;
+    const extra = Array.from({ length: 12 }, (_, i) => ({ role: 'Extra tester ' + (i + 1), name: 'Person ' + (i + 1), org: 'Org', alloc: 1, status: 'Active', start: null, end: null }));
+    data.resourcing = data.resourcing.concat(extra);
+    const we = data.snapshots[data.snapshots.length - 1].weekEnding;
+    const res = ATS.kpi.computeAll(data, ATS.kpi.weekPeriod(we), { today: '2099-01-01' }).byKey.resource;
+    const html = ATS.kpiPages.resource(res, { prefix: 't-' }).left;
+    const rows = (html.match(/<tbody>[\s\S]*<\/tbody>/) || [''])[0].split('<tr>').length - 1;
+    return { rows, expected: res.detail.roster.length + res.detail.planned.length };
+  });
+  expect(r.expected).toBeGreaterThan(14);
+  expect(r.rows).toBe(r.expected);
+  expect(errors).toEqual([]);
+});

@@ -256,7 +256,7 @@
     const d = res.detail, p = ctx.prefix;
     const left = `<div class="sx-stats">${U.stat(d.act + " / " + d.plan, "FTE in place vs plan", U.deltaChip(res))}${U.stat(N.pct(d.ratio), "Resourced")}${U.stat(d.roster.length, "Active roles")}${U.stat(d.planned.length, "Planned hires")}</div>
       <div class="sx-grid2">${U.chartBox(p + "rs-a", 220, "FTE planned vs actual", "weekly")}${U.chartBox(p + "rs-b", 220, "Resource mix", "by organisation (FTE)")}</div>
-      ${U.table(["Role", "Name", "Organisation", "Allocation", "Status"], d.roster.concat(d.planned).slice(0, 14).map((x) => [esc(x.role), esc(x.name || "TBC"), esc(x.org), x.alloc == null ? "—" : N.pct(x.alloc), esc(x.status)]), { wrap: true })}`;
+      ${U.table(["Role", "Name", "Organisation", "Allocation", "Status"], d.roster.concat(d.planned).map((x) => [esc(x.role), esc(x.name || "TBC"), esc(x.org), x.alloc == null ? "—" : N.pct(x.alloc), esc(x.status)]), { wrap: true })}`;
     return {
       left,
       draw(root) {
