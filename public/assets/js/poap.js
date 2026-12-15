@@ -67,6 +67,7 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  function ml(s) { return esc(s).replace(/\r\n|\r|\n/g, "<br>"); }   // Excel cell text: escaped, line breaks kept
   function norm(s) { return String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9%\/ ]+/g, " ").replace(/\s+/g, " ").trim(); }
   function str(v) { return v == null ? "" : String(v).replace(/\s+$/g, "").replace(/^\s+/g, ""); }
   function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
@@ -650,18 +651,18 @@
   function barTipHtml(b) {
     var M = S.model;
     var dates = b.s != null ? fmtD(b.s) + " → " + fmtD(b.e) + " · " + plural(b.dur, "day") : (b.indicative ? "Dates TBC (indicative position)" : "—");
-    var h2 = '<div class="poap-tip-h"><i class="poap-sw" style="background:' + b.color + '"></i>' + esc(b.type) + "<span>" + esc(b.id) + "</span></div>" +
-      '<div class="poap-tip-t">' + esc(b.item) + "</div>" +
-      '<div class="poap-tip-s">' + esc(b.pillar) + " › " + esc(b.topic) + "</div>" +
-      '<div class="poap-tip-r">' + esc(dates) + "</div>" +
+    var h2 = '<div class="poap-tip-h"><i class="poap-sw" style="background:' + b.color + '"></i>' + ml(b.type) + "<span>" + ml(b.id) + "</span></div>" +
+      '<div class="poap-tip-t">' + ml(b.item) + "</div>" +
+      '<div class="poap-tip-s">' + ml(b.pillar) + " › " + ml(b.topic) + "</div>" +
+      '<div class="poap-tip-r">' + ml(dates) + "</div>" +
       '<div class="poap-tip-r">' + chipHtml(b.status, statusKind(b.status)) + " " + ragDot(b.rag) + " " + Math.round(b.pct * 100) + "% complete" +
       (b.slip ? ' <b class="' + (b.slip > 0 ? "poap-neg" : "poap-pos") + '">' + slipText(b) + " vs baseline</b>" : "") + "</div>";
     return h2;
   }
   function msTipHtml(m) {
-    return '<div class="poap-tip-h"><i class="poap-dia" style="background:' + m.color + '"></i>Milestone · ' + esc(m.type) + "<span>" + esc(m.id) + "</span></div>" +
-      '<div class="poap-tip-t">' + esc(m.name) + "</div>" +
-      '<div class="poap-tip-s">' + esc([m.pillar, m.topic].filter(Boolean).join(" › ") || "Programme-wide") + "</div>" +
+    return '<div class="poap-tip-h"><i class="poap-dia" style="background:' + m.color + '"></i>Milestone · ' + ml(m.type) + "<span>" + ml(m.id) + "</span></div>" +
+      '<div class="poap-tip-t">' + ml(m.name) + "</div>" +
+      '<div class="poap-tip-s">' + ml([m.pillar, m.topic].filter(Boolean).join(" › ") || "Programme-wide") + "</div>" +
       '<div class="poap-tip-r">' + fmtD(m.dn) + " · " + relDays(m.dn) + " " + chipHtml(m.status, statusKind(m.status)) + "</div>";
   }
   function relDays(dn) {
@@ -699,15 +700,15 @@
     drawerBody = drawerEl.querySelector(".poap-drawer-body");
     return drawerEl;
   }
-  function fact(label, val) { return '<div class="poap-fact"><span>' + esc(label) + "</span><b>" + (val == null || val === "" ? "—" : val) + "</b></div>"; }
+  function fact(label, val) { return '<div class="poap-fact"><span>' + ml(label) + "</span><b>" + (val == null || val === "" ? "—" : val) + "</b></div>"; }
   function paraHtml(text) {
     if (!text) return "";
-    return String(text).split(/\s\|\s|\n+/).map(function (t) { return t.trim(); }).filter(Boolean).map(function (t) { return "<p>" + esc(t) + "</p>"; }).join("");
+    return String(text).split(/\s\|\s|\n+/).map(function (t) { return t.trim(); }).filter(Boolean).map(function (t) { return "<p>" + ml(t) + "</p>"; }).join("");
   }
   function linkBar(id) {
     var o = S.model.byId[id]; if (!o) return "";
-    return '<a href="#" class="poap-link" data-poap-focus="' + esc(id) + '"><i class="poap-sw" style="background:' + o.color + '"></i><span class="poap-link-t">' + esc(o.item) + '</span><span class="poap-link-m">' +
-      esc(o.id) + " · " + (o.s != null ? fmtD(o.s, true) + "–" + fmtD(o.e, true) : "dates TBC") + "</span></a>";
+    return '<a href="#" class="poap-link" data-poap-focus="' + esc(id) + '"><i class="poap-sw" style="background:' + o.color + '"></i><span class="poap-link-t">' + ml(o.item) + '</span><span class="poap-link-m">' +
+      ml(o.id) + " · " + (o.s != null ? fmtD(o.s, true) + "–" + fmtD(o.e, true) : "dates TBC") + "</span></a>";
   }
   // pictures / Outlook emails placed on the workbook row of this item (see assets/js/attachments*.js)
   function attHtml(rec, label) {
@@ -718,9 +719,9 @@
   function barDrawerHtml(b) {
     var rows = "";
     var slipChip = b.slip ? chipHtml(slipText(b) + " vs baseline", b.slip > 0 ? "red" : "green") : "";
-    rows += '<div class="poap-dr-top" style="--c:' + b.color + '"><span class="poap-dr-type"><i class="poap-sw" style="background:' + b.color + '"></i>' + esc(b.type) + "</span><span class=\"poap-dr-id\">" + esc(b.id) + "</span></div>";
-    rows += '<h3 class="poap-dr-title">' + esc(b.item) + "</h3>";
-    rows += '<div class="poap-dr-path"><span style="--c:' + (S.model.pillarColor[b.pillar] || "#64748b") + '" class="poap-pdot"></span>' + esc(b.pillar) + " › " + esc(b.topic) + "</div>";
+    rows += '<div class="poap-dr-top" style="--c:' + b.color + '"><span class="poap-dr-type"><i class="poap-sw" style="background:' + b.color + '"></i>' + ml(b.type) + "</span><span class=\"poap-dr-id\">" + ml(b.id) + "</span></div>";
+    rows += '<h3 class="poap-dr-title">' + ml(b.item) + "</h3>";
+    rows += '<div class="poap-dr-path"><span style="--c:' + (S.model.pillarColor[b.pillar] || "#64748b") + '" class="poap-pdot"></span>' + ml(b.pillar) + " › " + ml(b.topic) + "</div>";
     rows += '<div class="poap-dr-chips">' + chipHtml(b.status, statusKind(b.status)) + (b.rag ? chipHtml("RAG " + b.rag, b.rag.toLowerCase()) : chipHtml("RAG not set", "grey")) + slipChip + (b.indicative ? chipHtml("Indicative dates", "dash") : "") + "</div>";
     rows += '<div class="poap-dr-prog"><div class="poap-dr-progh"><span>Progress</span><b>' + Math.round(b.pct * 100) + '%</b></div><div class="poap-meter"><i style="width:' + Math.round(b.pct * 100) + "%;background:" + b.color + '"></i></div></div>';
     var wk = b.dur != null ? (Math.round(b.dur / 7 * 10) / 10) : null;
@@ -728,7 +729,7 @@
       fact("Start", b.s != null ? fmtD(b.s) : "TBC") + fact("End", b.s != null ? fmtD(b.e) : "TBC") +
       fact("Duration", b.dur != null ? b.dur + " days (" + wk + " wks)" : "—") + fact("Slip", b.bs != null ? '<span class="' + (b.slip > 0 ? "poap-neg" : (b.slip < 0 ? "poap-pos" : "")) + '">' + slipText(b) + "</span>" : "No baseline") +
       fact("Baseline start", b.bs != null ? fmtD(b.bs) : "—") + fact("Baseline end", b.be != null ? fmtD(b.be) : "—") +
-      fact("Owner", esc(b.owner)) + fact("Workbook row", b.wbRow ? "POAP_Plan!" + b.wbRow : "") + "</div>";
+      fact("Owner", ml(b.owner)) + fact("Workbook row", b.wbRow ? "POAP_Plan!" + b.wbRow : "") + "</div>";
     if (b.scope) rows += '<div class="poap-dr-sec"><h4>Scope / notes</h4><div class="poap-prose">' + paraHtml(b.scope) + "</div></div>";
     if (b.notes) rows += '<div class="poap-dr-sec"><h4>Notes</h4><div class="poap-prose">' + paraHtml(b.notes) + "</div></div>";
     rows += attHtml(b.raw, b.id + " " + b.item);
@@ -736,17 +737,17 @@
     if (b.succ.length) rows += '<div class="poap-dr-sec"><h4>Blocks / feeds (' + b.succ.length + ')</h4><div class="poap-links">' + b.succ.map(linkBar).join("") + "</div></div>";
     var siblings = S.model.ms.filter(function (m) { return m.key === b.key; });
     if (siblings.length) rows += '<div class="poap-dr-sec"><h4>Topic milestones</h4><div class="poap-links">' + siblings.map(function (m) {
-      return '<a href="#" class="poap-link" data-poap-open="' + esc(m.id) + '" data-poap-kind="ms"><i class="poap-dia" style="background:' + m.color + '"></i><span class="poap-link-t">' + esc(m.name) + '</span><span class="poap-link-m">' + fmtD(m.dn, true) + "</span></a>";
+      return '<a href="#" class="poap-link" data-poap-open="' + esc(m.id) + '" data-poap-kind="ms"><i class="poap-dia" style="background:' + m.color + '"></i><span class="poap-link-t">' + ml(m.name) + '</span><span class="poap-link-m">' + fmtD(m.dn, true) + "</span></a>";
     }).join("") + "</div></div>";
     rows += '<div class="poap-dr-actions"><button type="button" class="btn btn-primary btn-sm" data-poap-show="' + esc(b.id) + '">Show on roadmap</button></div>';
     return rows;
   }
   function msDrawerHtml(m) {
-    var r = '<div class="poap-dr-top"><span class="poap-dr-type"><i class="poap-dia" style="background:' + m.color + '"></i>Milestone · ' + esc(m.type) + '</span><span class="poap-dr-id">' + esc(m.id) + "</span></div>";
-    r += '<h3 class="poap-dr-title">' + esc(m.name) + "</h3>";
-    r += '<div class="poap-dr-path">' + esc([m.pillar, m.topic].filter(Boolean).join(" › ") || "Programme-wide") + "</div>";
+    var r = '<div class="poap-dr-top"><span class="poap-dr-type"><i class="poap-dia" style="background:' + m.color + '"></i>Milestone · ' + ml(m.type) + '</span><span class="poap-dr-id">' + ml(m.id) + "</span></div>";
+    r += '<h3 class="poap-dr-title">' + ml(m.name) + "</h3>";
+    r += '<div class="poap-dr-path">' + ml([m.pillar, m.topic].filter(Boolean).join(" › ") || "Programme-wide") + "</div>";
     r += '<div class="poap-dr-chips">' + chipHtml(m.status, statusKind(m.status)) + chipHtml(relDays(m.dn), "grey") + "</div>";
-    r += '<div class="poap-facts">' + fact("Date", fmtD(m.dn)) + fact("Type", esc(m.type)) + fact("Days to go", String(m.dn - S.model.statusDn)) + fact("Workbook row", m.raw && m.raw.row ? "POAP_Milestones!" + m.raw.row : "") + "</div>";
+    r += '<div class="poap-facts">' + fact("Date", fmtD(m.dn)) + fact("Type", ml(m.type)) + fact("Days to go", String(m.dn - S.model.statusDn)) + fact("Workbook row", m.raw && m.raw.row ? "POAP_Milestones!" + m.raw.row : "") + "</div>";
     if (m.notes) r += '<div class="poap-dr-sec"><h4>Notes</h4><div class="poap-prose">' + paraHtml(m.notes) + "</div></div>";
     r += attHtml(m.raw, "Milestone — " + m.name);
     var near = S.model.bars.filter(function (b) { return b.key === m.key && !b.isHol; }).slice(0, 8);
@@ -756,30 +757,30 @@
   }
   function resChip(label, res) {
     var k = { "Pass": "green", "Fail": "red", "Blocked": "amber", "Not Run": "grey", "N/A": "dash" }[res] || "grey";
-    return '<span class="poap-res poap-res-' + k + '"><em>' + label + "</em>" + esc(res) + "</span>";
+    return '<span class="poap-res poap-res-' + k + '"><em>' + label + "</em>" + ml(res) + "</span>";
   }
   function pathChips(nodes, active) {
     return nodes.map(function (n, i) {
-      return (i ? '<span class="poap-arrow" aria-hidden="true">→</span>' : "") + '<button type="button" class="poap-sys' + (active && active.indexOf(n) >= 0 ? " on" : "") + '" data-poap-sys="' + esc(n) + '" title="Show every flow touching ' + esc(n) + '">' + esc(n) + "</button>";
+      return (i ? '<span class="poap-arrow" aria-hidden="true">→</span>' : "") + '<button type="button" class="poap-sys' + (active && active.indexOf(n) >= 0 ? " on" : "") + '" data-poap-sys="' + esc(n) + '" title="Show every flow touching ' + esc(n) + '">' + ml(n) + "</button>";
     }).join("");
   }
   function flowDrawerHtml(f) {
-    var r = '<div class="poap-dr-top"><span class="poap-dr-type"><i class="poap-sw" style="background:#06b6d4"></i>Integration flow</span><span class="poap-dr-id">' + esc(f.id) + "</span></div>";
-    r += '<h3 class="poap-dr-title">' + esc(f.subProcess || f.topic || f.path) + "</h3>";
-    r += '<div class="poap-dr-path">' + esc([f.topic, f.testNo].filter(Boolean).join(" › ")) + "</div>";
+    var r = '<div class="poap-dr-top"><span class="poap-dr-type"><i class="poap-sw" style="background:#06b6d4"></i>Integration flow</span><span class="poap-dr-id">' + ml(f.id) + "</span></div>";
+    r += '<h3 class="poap-dr-title">' + ml(f.subProcess || f.topic || f.path) + "</h3>";
+    r += '<div class="poap-dr-path">' + ml([f.topic, f.testNo].filter(Boolean).join(" › ")) + "</div>";
     r += '<div class="poap-dr-chips">' + chipHtml(f.status, statusKind(f.status)) + "</div>";
     r += '<div class="poap-dr-sec"><h4>System path</h4><div class="poap-pathrow">' + pathChips(f.pathNodes || [], null) + "</div></div>";
     r += '<div class="poap-dr-sec"><h4>Results</h4><div class="poap-resrow">' + resChip("2xx", f.r2xx) + resChip("3xx", f.r3xx) + resChip("4xx", f.r4xx) + resChip("5xx", f.r5xx) + "</div></div>";
-    r += '<div class="poap-facts">' + fact("Planned date", f.dn != null ? fmtD(f.dn) : "TBC") + fact("Test no", esc(f.testNo)) + fact("Parent test", esc(f.parent)) + fact("Document", esc(f.doc)) + fact("Workbook row", f.row ? "P2P_Matrix!" + f.row : "") + "</div>";
+    r += '<div class="poap-facts">' + fact("Planned date", f.dn != null ? fmtD(f.dn) : "TBC") + fact("Test no", ml(f.testNo)) + fact("Parent test", ml(f.parent)) + fact("Document", ml(f.doc)) + fact("Workbook row", f.row ? "P2P_Matrix!" + f.row : "") + "</div>";
     if (f.notes) r += '<div class="poap-dr-sec"><h4>Notes</h4><div class="poap-prose">' + paraHtml(f.notes.replace(/;\s+/g, " | ")) + "</div></div>";
     r += attHtml(f.raw, "Flow " + (f.id || ""));
     return r;
   }
   var groupStore = {};
   function groupDrawerHtml(g) {
-    var r = '<div class="poap-dr-top"><span class="poap-dr-type"><i class="poap-sw" style="background:' + (g.color || "#64748b") + '"></i>' + esc(g.phase) + " · " + plural(g.bars.length, "activity").replace("activitys", "activities") + "</span></div>";
-    r += '<h3 class="poap-dr-title">' + esc(g.topic) + "</h3>";
-    r += '<div class="poap-dr-path">' + esc(g.pillar) + "</div>";
+    var r = '<div class="poap-dr-top"><span class="poap-dr-type"><i class="poap-sw" style="background:' + (g.color || "#64748b") + '"></i>' + ml(g.phase) + " · " + plural(g.bars.length, "activity").replace("activitys", "activities") + "</span></div>";
+    r += '<h3 class="poap-dr-title">' + ml(g.topic) + "</h3>";
+    r += '<div class="poap-dr-path">' + ml(g.pillar) + "</div>";
     r += '<div class="poap-dr-chips">' + chipHtml(g.status, statusKind(g.status)) + (g.rag ? chipHtml("RAG " + g.rag, g.rag.toLowerCase()) : "") + "</div>";
     r += '<div class="poap-dr-prog"><div class="poap-dr-progh"><span>Progress (duration-weighted)</span><b>' + Math.round(g.pct * 100) + '%</b></div><div class="poap-meter"><i style="width:' + Math.round(g.pct * 100) + '%;background:' + (g.color || "#64748b") + '"></i></div></div>';
     r += '<div class="poap-facts">' + fact("Start", g.s != null ? fmtD(g.s) : "TBC") + fact("End", g.s != null ? fmtD(g.e) : "TBC") + "</div>";
@@ -862,7 +863,7 @@
     pdf: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>',
   };
   function emptyState(title, text) {
-    return '<div class="poap-empty"><div class="poap-empty-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5M16 4v5M7 14h4M13 14h4"/></svg></div><h3>' + esc(title) + "</h3><p>" + esc(text) + "</p></div>";
+    return '<div class="poap-empty"><div class="poap-empty-ic"><svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 4v5M16 4v5M7 14h4M13 14h4"/></svg></div><h3>' + ml(title) + "</h3><p>" + ml(text) + "</p></div>";
   }
 
   // ===============================================================
@@ -981,7 +982,7 @@
       var it = ev.target.closest(".poap-rl-item");
       if (it) { var id = it.getAttribute("data-id"); if (S.hoverId !== id) { S.hoverId = id; rmDrawDeps(); } showTip(barTipHtml(S.model.byId[id]), ev); return; }
       var ac = ev.target.closest(".poap-rl-act");
-      if (ac) { var tp = ac.querySelector(".poap-rl-name"); showTip('<div class="poap-tip-t">' + esc(tp ? tp.textContent : "") + " — " + esc(ac.querySelector(".poap-rl-meta").textContent) + "</div>", ev); }
+      if (ac) { var tp = ac.querySelector(".poap-rl-name"); showTip('<div class="poap-tip-t">' + ml(tp ? tp.textContent : "") + " — " + ml(ac.querySelector(".poap-rl-meta").textContent) + "</div>", ev); }
     });
     RM.labels.addEventListener("mousemove", function (ev) { moveTip(ev); });
     RM.labels.addEventListener("mouseout", function (ev) {
@@ -1316,7 +1317,7 @@
   }
 
   // ---- drawing (virtualised) -------------------------------------
-  function sumTipHtml(el) { return '<div class="poap-tip-t">' + esc(el.getAttribute("data-tip") || "") + "</div>"; }
+  function sumTipHtml(el) { return '<div class="poap-tip-t">' + ml(el.getAttribute("data-tip") || "") + "</div>"; }
 
   function makeBarEl(it, ln) {
     var b = it.b, M = S.model;
@@ -1685,7 +1686,7 @@
     M.bars.forEach(function (b) { present[b.type] = 1; });
     var types = M.types.filter(function (t) { return present[t.name] && t.name !== "Holiday / Freeze"; });
     var html = '<div class="poap-leg-grp"><span class="poap-leg-h">Activity</span>' + types.map(function (t) {
-      return '<button type="button" class="poap-leg-i' + (S.filters.type === t.name ? " on" : "") + '" data-type="' + esc(t.name) + '" title="Filter to ' + esc(t.name) + '"><i class="poap-sw" style="background:' + t.color + '"></i>' + esc(t.name) + "</button>";
+      return '<button type="button" class="poap-leg-i' + (S.filters.type === t.name ? " on" : "") + '" data-type="' + esc(t.name) + '" title="Filter to ' + esc(t.name) + '"><i class="poap-sw" style="background:' + t.color + '"></i>' + ml(t.name) + "</button>";
     }).join("") + (present["Holiday / Freeze"] ? '<span class="poap-leg-i"><i class="poap-sw poap-sw-hatch"></i>Holiday / freeze</span>' : "") + "</div>";
     html += '<div class="poap-leg-grp"><span class="poap-leg-h">RAG</span><span class="poap-leg-i"><i class="poap-rag poap-rag-green"></i>Green</span><span class="poap-leg-i"><i class="poap-rag poap-rag-amber"></i>Amber</span><span class="poap-leg-i"><i class="poap-rag poap-rag-red"></i>Red</span></div>';
     html += '<div class="poap-leg-grp"><span class="poap-leg-h">Marks</span>' +
@@ -1801,7 +1802,7 @@
       var c = ev.target.closest("[data-gid]");
       if (c) { var g = PO.groups[c.getAttribute("data-gid")]; if (g) showTip(groupTipHtml(g), ev); return; }
       var m = ev.target.closest("[data-msid]"); if (m) { showTip(msTipHtml(S.model.msById[m.getAttribute("data-msid")]), ev); return; }
-      var t = ev.target.closest("[data-tip]"); if (t) showTip('<div class="poap-tip-t">' + esc(t.getAttribute("data-tip")) + "</div>", ev);
+      var t = ev.target.closest("[data-tip]"); if (t) showTip('<div class="poap-tip-t">' + ml(t.getAttribute("data-tip")) + "</div>", ev);
     });
     PO.main.addEventListener("keydown", function (ev) {
       if (ev.key !== "Enter" && ev.key !== " ") return;
@@ -1851,8 +1852,8 @@
     return out;
   }
   function groupTipHtml(g) {
-    return '<div class="poap-tip-h"><i class="poap-sw" style="background:' + g.color + '"></i>' + esc(g.phase.label) + "<span>" + plural(g.bars.length, "activity").replace("activitys", "activities") + "</span></div>" +
-      '<div class="poap-tip-t">' + esc(g.topic) + "</div><div class=\"poap-tip-s\">" + esc(g.pillar) + "</div>" +
+    return '<div class="poap-tip-h"><i class="poap-sw" style="background:' + g.color + '"></i>' + ml(g.phase.label) + "<span>" + plural(g.bars.length, "activity").replace("activitys", "activities") + "</span></div>" +
+      '<div class="poap-tip-t">' + ml(g.topic) + "</div><div class=\"poap-tip-s\">" + ml(g.pillar) + "</div>" +
       '<div class="poap-tip-r">' + (g.realS < 1e8 ? fmtD(g.realS) + " → " + fmtD(g.realE) : "Dates TBC (indicative position)") + "</div>" +
       '<div class="poap-tip-r">' + chipHtml(g.status, statusKind(g.status)) + " " + ragDot(g.rag) + " " + Math.round(g.pct * 100) + "% complete" + (g.slip > 0 ? ' <b class="poap-neg">+' + g.slip + "d slip</b>" : "") + "</div>";
   }
@@ -1973,7 +1974,7 @@
         phtml = '<div class="poap-po-psum" data-tip="' + esc(pn + " · " + plural(P.bars.length, "activity").replace("activitys", "activities") + " · " + pct100(pp) + " complete") + '" style="left:' + pc(smin) + "%;width:" + Math.max(0.4, (smax - smin + 1) / span * 100) + '%"><i style="width:' + Math.round(pp * 100) + '%"></i></div>';
       }
       var coll = !!S.collapsed["po:" + pn];
-      html += '<div class="poap-po-prow' + (asSummary ? " is-sum" : "") + '" style="--pc:' + pcol + ";height:" + ph + 'px"><div class="poap-po-pl"' + (S.dens === "summary" ? "" : ' role="button" tabindex="0" data-pcol="' + esc(pn) + '" aria-expanded="' + (coll ? "false" : "true") + '" aria-label="' + (coll ? "Expand " : "Collapse ") + esc(pn) + '"') + ">" + (S.dens === "summary" ? "" : '<span class="poap-chev' + (coll ? " is-c" : "") + '">' + ICON.chev + "</span>") + lanePctRing(pp, pcol) + '<b>' + esc(pn) + '</b><span>' + P.order.length + " topics · " + pct100(pp) + '</span></div><div class="poap-po-pt">' + vlines + phtml + lines + "</div></div>";
+      html += '<div class="poap-po-prow' + (asSummary ? " is-sum" : "") + '" style="--pc:' + pcol + ";height:" + ph + 'px"><div class="poap-po-pl"' + (S.dens === "summary" ? "" : ' role="button" tabindex="0" data-pcol="' + esc(pn) + '" aria-expanded="' + (coll ? "false" : "true") + '" aria-label="' + (coll ? "Expand " : "Collapse ") + esc(pn) + '"') + ">" + (S.dens === "summary" ? "" : '<span class="poap-chev' + (coll ? " is-c" : "") + '">' + ICON.chev + "</span>") + lanePctRing(pp, pcol) + '<b>' + ml(pn) + '</b><span>' + P.order.length + " topics · " + pct100(pp) + '</span></div><div class="poap-po-pt">' + vlines + phtml + lines + "</div></div>";
       nTopics += P.order.length;
       if (asSummary) return;
       var tnames = P.order.slice().sort(function (a, b) { return P.topics[a].first - P.topics[b].first; });
@@ -2011,7 +2012,7 @@
     if (!items.length) h1 += '<div class="poap-sideempty">Nothing starting or ending in the next 30 days.</div>';
     items.slice(0, limit).forEach(function (it) {
       if (it.b) h1 += sideItem(it.b, it.label, "bar");
-      else h1 += '<a href="#" class="poap-sitem" data-poap-open="' + esc(it.m.id) + '" data-poap-kind="ms"><i class="poap-dia" style="background:' + it.m.color + '"></i><span class="poap-si-t">' + esc(it.m.name) + '</span><span class="poap-si-m">Milestone · ' + esc(it.label) + "</span></a>";
+      else h1 += '<a href="#" class="poap-sitem" data-poap-open="' + esc(it.m.id) + '" data-poap-kind="ms"><i class="poap-dia" style="background:' + it.m.color + '"></i><span class="poap-si-t">' + ml(it.m.name) + '</span><span class="poap-si-m">Milestone · ' + ml(it.label) + "</span></a>";
     });
     h1 += "</div>" + (items.length > 8 ? '<button type="button" class="poap-more" data-more="next">' + (PO.lists.next ? "Show fewer" : "Show all " + items.length) + "</button>" : "") + "</div>";
     // at risk
@@ -2036,7 +2037,7 @@
     PO.side.innerHTML = h1 + h2;
   }
   function sideItem(b, meta, kind, metaIsHtml) {
-    return '<a href="#" class="poap-sitem" data-poap-open="' + esc(b.id) + '" data-poap-kind="bar"><i class="poap-sw" style="background:' + b.color + '"></i><span class="poap-si-t">' + esc(b.item) + '</span><span class="poap-si-s">' + esc(b.topic) + " · " + esc(b.type) + '</span><span class="poap-si-m">' + (metaIsHtml ? meta : esc(meta)) + "</span></a>";
+    return '<a href="#" class="poap-sitem" data-poap-open="' + esc(b.id) + '" data-poap-kind="bar"><i class="poap-sw" style="background:' + b.color + '"></i><span class="poap-si-t">' + ml(b.item) + '</span><span class="poap-si-s">' + ml(b.topic) + " · " + ml(b.type) + '</span><span class="poap-si-m">' + (metaIsHtml ? meta : ml(meta)) + "</span></a>";
   }
 
   S.views.poap = {
@@ -2114,7 +2115,7 @@
   }
   function resTile(label, res) {
     var k = { "Pass": "green", "Fail": "red", "Blocked": "amber", "Not Run": "grey", "N/A": "dash" }[res] || "grey";
-    return '<span class="poap-res poap-res-' + k + '" title="' + label + " · " + esc(res) + '"><em>' + label + "</em>" + esc(res) + "</span>";
+    return '<span class="poap-res poap-res-' + k + '" title="' + label + " · " + esc(res) + '"><em>' + label + "</em>" + ml(res) + "</span>";
   }
 
   function ppRender() {
@@ -2153,15 +2154,15 @@
       kpi("Not run", notrun, tests ? Math.round(notrun / tests * 100) + "% of tests still to execute" : "—", "#98a2b3") +
       kpi("Failed / blocked", bad, nfail + " failed · " + nblock + " blocked", bad ? "#ef4444" : "#22c55e");
     // active system chips
-    PP.sysBar.innerHTML = S.p2pF.sys.length ? '<span class="poap-sysbar-l">Touching</span>' + S.p2pF.sys.map(function (s) { return '<button type="button" class="poap-sys on" data-poap-sys="' + esc(s) + '" title="Remove ' + esc(s) + ' filter">' + esc(s) + ' <b>×</b></button>'; }).join('<span class="poap-and">and</span>') : '<span class="poap-sysbar-hint">Click a system chip to filter flows touching it</span>';
+    PP.sysBar.innerHTML = S.p2pF.sys.length ? '<span class="poap-sysbar-l">Touching</span>' + S.p2pF.sys.map(function (s) { return '<button type="button" class="poap-sys on" data-poap-sys="' + esc(s) + '" title="Remove ' + esc(s) + ' filter">' + ml(s) + ' <b>×</b></button>'; }).join('<span class="poap-and">and</span>') : '<span class="poap-sysbar-hint">Click a system chip to filter flows touching it</span>';
     PP.sysBar.onclick = function (ev) { var s = ev.target.closest("[data-poap-sys]"); if (s) toggleSystem(s.getAttribute("data-poap-sys")); };
     // table
     var t = '<div class="table-wrap poap-pp-wrap"><table class="data-table poap-ptable"><thead><tr><th>Flow</th><th>Topic / sub process</th><th>System path</th><th>Results</th><th>Planned</th><th>Status</th></tr></thead><tbody>';
     if (!flows.length) t += '<tr><td colspan="6" class="poap-pp-none">No flows match the current filters.</td></tr>';
     flows.forEach(function (f) {
-      t += '<tr data-flow="' + esc(f.id) + '" tabindex="0" data-sel="flow:' + esc(f.id) + '"><td class="poap-fid">' + esc(f.id) + '<div class="poap-fid-s">' + esc(f.testNo) + "</div></td>" +
-        '<td class="poap-ftopic"><b>' + esc(f.topic) + "</b><div>" + esc(f.subProcess) + "</div></td>" +
-        '<td class="poap-fpath"><div class="poap-pathrow">' + pathChips(f.pathNodes || [], S.p2pF.sys) + "</div>" + (f.doc ? '<div class="poap-fdoc">' + esc(f.doc) + "</div>" : "") + "</td>" +
+      t += '<tr data-flow="' + esc(f.id) + '" tabindex="0" data-sel="flow:' + esc(f.id) + '"><td class="poap-fid">' + ml(f.id) + '<div class="poap-fid-s">' + ml(f.testNo) + "</div></td>" +
+        '<td class="poap-ftopic"><b>' + ml(f.topic) + "</b><div>" + ml(f.subProcess) + "</div></td>" +
+        '<td class="poap-fpath"><div class="poap-pathrow">' + pathChips(f.pathNodes || [], S.p2pF.sys) + "</div>" + (f.doc ? '<div class="poap-fdoc">' + ml(f.doc) + "</div>" : "") + "</td>" +
         '<td><div class="poap-resgrid">' + resTile("2xx", f.r2xx) + resTile("3xx", f.r3xx) + resTile("4xx", f.r4xx) + resTile("5xx", f.r5xx) + "</div></td>" +
         '<td class="poap-fdate">' + (f.dn != null ? fmtD(f.dn) : '<span class="poap-muted">TBC</span>') + "</td><td>" + chipHtml(f.status, statusKind(f.status)) + "</td></tr>";
     });
@@ -2177,7 +2178,7 @@
     var mx = names.length ? freq[names[0]] : 1;
     var sh = '<div class="poap-sidehead"><div><div class="card-title">Systems by flow count</div><div class="card-sub">Click to filter · select several to find shared flows</div></div><span class="poap-count">' + names.length + "</span></div><div class=\"poap-freq\">";
     names.forEach(function (n) {
-      sh += '<button type="button" class="poap-freq-i' + (S.p2pF.sys.indexOf(n) >= 0 ? " on" : "") + '" data-poap-sys="' + esc(n) + '" title="' + esc(n) + " appears in " + plural(freq[n], "flow") + '"><span class="poap-freq-n">' + esc(n) + '</span><span class="poap-freq-b"><i style="width:' + Math.round(freq[n] / mx * 100) + '%"></i></span><b>' + freq[n] + "</b></button>";
+      sh += '<button type="button" class="poap-freq-i' + (S.p2pF.sys.indexOf(n) >= 0 ? " on" : "") + '" data-poap-sys="' + esc(n) + '" title="' + esc(n) + " appears in " + plural(freq[n], "flow") + '"><span class="poap-freq-n">' + ml(n) + '</span><span class="poap-freq-b"><i style="width:' + Math.round(freq[n] / mx * 100) + '%"></i></span><b>' + freq[n] + "</b></button>";
     });
     if (!names.length) sh += '<div class="poap-sideempty">No systems to show.</div>';
     sh += "</div>";
@@ -2296,7 +2297,7 @@
       chip("k-tbc", k.tbc, "Dates TBC", "status", "Dates TBC", "Click to filter: Dates TBC");
     if (k.next) {
       var d = k.next.dn - M.statusDn;
-      html += '<button type="button" class="poap-kpi k-next" data-ms="' + esc(k.next.id) + '" title="' + esc(k.next.name + " · " + fmtD(k.next.dn)) + '"><i class="poap-dia" style="background:#0f1c3f"></i><span class="poap-kn"><b>' + (d === 0 ? "Today" : d + " day" + (d === 1 ? "" : "s")) + '</b><span class="poap-kn-t">Next: ' + esc(k.next.name) + "</span></span></button>";
+      html += '<button type="button" class="poap-kpi k-next" data-ms="' + esc(k.next.id) + '" title="' + esc(k.next.name + " · " + fmtD(k.next.dn)) + '"><i class="poap-dia" style="background:#0f1c3f"></i><span class="poap-kn"><b>' + (d === 0 ? "Today" : d + " day" + (d === 1 ? "" : "s")) + '</b><span class="poap-kn-t">Next: ' + ml(k.next.name) + "</span></span></button>";
     } else html += '<span class="poap-kpi k-next is-none"><span class="poap-kn"><b>—</b><span class="poap-kn-t">No upcoming milestone</span></span></span>';
     S.els.kpis.innerHTML = html;
     S.els.fInfo.innerHTML = (S.view === "p2p") ? "<b>" + S.fp.length + "</b> of " + M.p2p.length + " flows" : "<b>" + k.bars + "</b> of " + k.total + " activities";

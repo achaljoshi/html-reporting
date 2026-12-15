@@ -61,6 +61,7 @@ ATS_Program/
 | **Milestones** | Fill the Completed Date when a milestone is done; adjust the Forecast Date if it moves. | as it happens |
 | **Readiness** | Add one row per topic with six RAG areas and the Road to Green. | 1 per topic per week (optional) |
 | **Commentary** | Optional: your own wording for any KPI. If you leave it empty the dashboard drafts the text for you. | optional |
+| **Updates** | Optional: any point you want to report for a KPI, one row per point. Shown in the Updates section of that KPI page (Test Execution Progress always has one). | optional |
 
 **Monthly / quarterly items** (when they change): CSAT score in `Weekly_Snapshot`, `Demand_Forecast`, `Resourcing`, `Lessons_Learned`.
 
@@ -163,13 +164,17 @@ Yellow = you type. Grey = calculated. The header text must stay exactly as in th
 
 ### 5.7 Readiness — one row per topic per week (optional)
 
-Columns: **Week Ending, Topic, Planned SIT Start, Overall RAG**, then for each of six areas — *Requirements & Arch Intent, Blockers, Resources, Environments, Test Scripts & Test Data, Knowledge Transfer* — a **RAG** and a **Note**, and finally **Road to Green** (what has to happen to turn the topic Green). Example: Overall Green, every area Green, note "Requirements baselined and reviewed."
+Columns: **Week Ending, Topic, Planned SIT Start, Overall RAG**, then for each of six areas — *Requirements & Arch Intent, Blockers, Resources, Environments, Test Scripts & Test Data, Knowledge Transfer* — a **RAG** and a **Note**, then **Road to Green** (what has to happen to turn the topic Green) and a general **Notes** column. Every note shows on the Readiness page on its own line, and line breaks you type in a cell (Alt+Enter) are kept. Example: Overall Green, every area Green, note "Requirements baselined and reviewed."
 
 
 ### 5.8 Commentary — your own words (optional)
 
 One row per KPI per week: **Week Ending, KPI** (pick from the list), **Key Highlights, Area of Concern, Actions Underway, Executive Commentary**, optional **RAG Override** and **Current Position Override**. Put each bullet on its own line (Alt+Enter). Anything you type here replaces the auto-drafted text for that KPI and is labelled *From Excel* in the dashboard; blank fields keep the auto draft.
 
+
+### 5.8a Updates — your own points per KPI (optional)
+
+A separate sheet named **Updates** (copy it from the current template, or add a sheet with this name and the header row below). One row per point: **Week Ending** (a Friday), **KPI** (pick from the list, for example *Test Execution Progress*), **Update** (the text; Alt+Enter keeps line breaks), optional **Owner** and **Notes**. Each point appears as a bullet in the **Updates** section at the bottom of that KPI's page, with the owner and week, for every week inside the selected period. Pick several weeks or months in the report's dropdown and their points are listed together, oldest first. Workbooks without the sheet keep working.
 
 ### 5.9 Small tables
 
@@ -298,3 +303,8 @@ The dashboard gives each sheet its own page under **Risks, Issues & Lessons** (R
 | POAP | Plan on a Page — the programme roadmap. |
 | RAID | Risks, Assumptions, Issues, Dependencies. |
 | FTE | Full-time equivalent. |
+
+
+## Choosing several weeks or months
+
+The Weekly Report and Monthly Council period dropdown is a checkbox list. Tick one period to see just that one (the default), or tick several to see them **combined**: the page covers from the start of the earliest to the end of the latest tick. Totals that accumulate during a period (planned test days, downtime hours, defects raised, TSRs received, Updates and Commentary points) add up across the selection; cumulative figures (coverage, automation, test execution, resources, spend, forecast) are read at the end of the latest period. Downtime thresholds are multiplied by the number of weeks or months covered, and "vs previous" compares with the same number of periods just before. If you tick two weeks with another week between them, that week is included and the heading says so. **Latest / Last 3 / Last 4 / All** are shortcuts, ‹ and › move the whole selection by one, and PDF / PowerPoint exports use the combined label.

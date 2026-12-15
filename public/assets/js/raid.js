@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const D = ATS.date, N = ATS.num, R = ATS.rag, X = ATS.xl, esc = ATS.dom.esc;
+  const D = ATS.date, N = ATS.num, R = ATS.rag, X = ATS.xl, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const RA = (ATS.raid = ATS.raid || {});
 
   RA.BANDS = [
@@ -152,7 +152,7 @@
   // Render components
   // ------------------------------------------------------------------
   const trunc = (s, n) => { s = N.str(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
-  RA.ratingChip = (label) => (label ? `<span class="sx-rate" style="background:${bandColor(label)}22;color:${darker(bandColor(label))};border:1px solid ${bandColor(label)}77">${esc(label)}</span>` : `<span class="chip grey">—</span>`);
+  RA.ratingChip = (label) => (label ? `<span class="sx-rate" style="background:${bandColor(label)}22;color:${darker(bandColor(label))};border:1px solid ${bandColor(label)}77">${ml(label)}</span>` : `<span class="chip grey">—</span>`);
   function darker(hex) {
     const n = parseInt(hex.slice(1), 16), r = Math.max(0, (n >> 16) - 90), g = Math.max(0, ((n >> 8) & 255) - 90), b = Math.max(0, (n & 255) - 90);
     return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
@@ -187,29 +187,29 @@
     opts = opts || {};
     if (!items.length) return `<div class="sx-empty-note">No open risks.</div>`;
     return `<div class="table-wrap"><table class="data-table sx-raid-table"><thead><tr><th>ID</th><th>Risk</th><th>Rating</th><th>Owner</th><th>Mitigation</th></tr></thead><tbody>${items.map((r) => `
-      <tr><td><b>${esc(r.id)}</b></td><td class="sx-wrap">${esc(trunc(r.title, opts.titleLen || 120))}</td><td>${RA.ratingChip(r.rating)}</td>
-      <td class="sx-wrap">${esc(trunc(r.owner, 40))}</td><td class="sx-wrap sx-dim">${esc(trunc(r.mitigation, opts.mitLen || 150))}</td></tr>`).join("")}</tbody></table></div>`;
+      <tr><td><b>${ml(r.id)}</b></td><td class="sx-wrap">${ml(trunc(r.title, opts.titleLen || 120))}</td><td>${RA.ratingChip(r.rating)}</td>
+      <td class="sx-wrap">${ml(trunc(r.owner, 40))}</td><td class="sx-wrap sx-dim">${ml(trunc(r.mitigation, opts.mitLen || 150))}</td></tr>`).join("")}</tbody></table></div>`;
   };
   RA.issueTable = function (items, opts) {
     opts = opts || {};
     if (!items.length) return `<div class="sx-empty-note">No open issues.</div>`;
     return `<div class="table-wrap"><table class="data-table sx-raid-table"><thead><tr><th>ID</th><th>Issue</th><th>Rating</th><th>Status</th><th>Owner</th><th>Target</th></tr></thead><tbody>${items.map((r) => `
-      <tr><td><b>${esc(r.id)}</b></td><td class="sx-wrap">${esc(trunc(r.title, opts.titleLen || 120))}</td><td>${RA.ratingChip(r.rating)}</td><td>${esc(r.status)}</td>
-      <td class="sx-wrap">${esc(trunc(r.owner, 30))}</td><td>${r.target ? D.fmt(r.target, false) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
+      <tr><td><b>${ml(r.id)}</b></td><td class="sx-wrap">${ml(trunc(r.title, opts.titleLen || 120))}</td><td>${RA.ratingChip(r.rating)}</td><td>${ml(r.status)}</td>
+      <td class="sx-wrap">${ml(trunc(r.owner, 30))}</td><td>${r.target ? D.fmt(r.target, false) : "—"}</td></tr>`).join("")}</tbody></table></div>`;
   };
   RA.decisionTable = function (items, opts) {
     opts = opts || {};
     if (!items.length) return `<div class="sx-empty-note">No decisions logged.</div>`;
-    const chip = (st) => { const k = lc(st); const c = /^approved/.test(k) ? "green" : /^(pending|proposed)/.test(k) ? "amber" : /^rejected/.test(k) ? "red" : "grey"; return `<span class="chip ${c}">${esc(st || "—")}</span>`; };
+    const chip = (st) => { const k = lc(st); const c = /^approved/.test(k) ? "green" : /^(pending|proposed)/.test(k) ? "amber" : /^rejected/.test(k) ? "red" : "grey"; return `<span class="chip ${c}">${ml(st || "—")}</span>`; };
     return `<div class="table-wrap"><table class="data-table sx-raid-table"><thead><tr><th>ID</th><th>Decision</th><th>Status</th><th>Decided</th><th>By / forum</th><th>Owner</th><th>Linked</th></tr></thead><tbody>${items.map((r) => `
-      <tr><td><b>${esc(r.id)}</b></td><td class="sx-wrap">${esc(trunc(r.title, opts.titleLen || 100))}${r.rationale && opts.why ? `<div class="sx-dim">${esc(trunc(r.rationale, 140))}</div>` : ""}</td><td>${chip(r.status)}</td><td>${r.decided ? D.fmt(r.decided, false) : "—"}</td>
-      <td class="sx-wrap">${esc(trunc(r.maker, 28))}</td><td class="sx-wrap">${esc(trunc(r.owner, 24))}</td><td>${esc(r.linked || "—")}</td></tr>`).join("")}</tbody></table></div>`;
+      <tr><td><b>${ml(r.id)}</b></td><td class="sx-wrap">${ml(trunc(r.title, opts.titleLen || 100))}${r.rationale && opts.why ? `<div class="sx-dim">${ml(trunc(r.rationale, 140))}</div>` : ""}</td><td>${chip(r.status)}</td><td>${r.decided ? D.fmt(r.decided, false) : "—"}</td>
+      <td class="sx-wrap">${ml(trunc(r.maker, 28))}</td><td class="sx-wrap">${ml(trunc(r.owner, 24))}</td><td>${ml(r.linked || "—")}</td></tr>`).join("")}</tbody></table></div>`;
   };
   RA.depTable = function (items, opts) {
     opts = opts || {};
     if (!items.length) return `<div class="sx-empty-note">No open dependencies.</div>`;
     return `<div class="table-wrap"><table class="data-table sx-raid-table"><thead><tr><th>ID</th><th>Dependency</th><th>Priority</th><th>Needed by</th><th>From</th><th>Owner</th></tr></thead><tbody>${items.map((r) => `
-      <tr><td><b>${esc(r.id)}</b></td><td class="sx-wrap">${esc(trunc(r.desc, opts.titleLen || 110))}</td><td>${RA.ratingChip(r.priority)}</td><td>${r.required ? D.fmt(r.required, false) : "TBC"}</td>
-      <td class="sx-wrap">${esc(trunc(r.from, 28))}</td><td class="sx-wrap">${esc(trunc(r.owner, 24))}</td></tr>`).join("")}</tbody></table></div>`;
+      <tr><td><b>${ml(r.id)}</b></td><td class="sx-wrap">${ml(trunc(r.desc, opts.titleLen || 110))}</td><td>${RA.ratingChip(r.priority)}</td><td>${r.required ? D.fmt(r.required, false) : "TBC"}</td>
+      <td class="sx-wrap">${ml(trunc(r.from, 28))}</td><td class="sx-wrap">${ml(trunc(r.owner, 24))}</td></tr>`).join("")}</tbody></table></div>`;
   };
 })();

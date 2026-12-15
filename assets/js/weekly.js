@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, U = ATS.ui, esc = ATS.dom.esc;
+  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, U = ATS.ui, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const C = U.C;
 
   const kpiPage = (key, eyebrow, label, title) => ({ id: key, label, kpi: key, render: (env) => ATS.pages.kpiSlide(env, key, eyebrow, { title }) });
@@ -68,7 +68,7 @@
     const la = ATS.lookahead(env, 28).slice(0, 12);
     const pill = (kind) => `<span class="chip ${kind === "Milestone" ? "amber" : kind === "Starts" ? "green" : "grey"}">${kind}</span>`;
     return `<article class="sx-slide" id="${env.prefix}slide-look"><header class="sx-slide-head"><div><div class="sx-slide-eyebrow">Next 4 weeks</div><h3>Look-ahead</h3><div class="sx-slide-sub">${D.fmt(D.add(env.all.asOf, 1), false)} – ${D.fmt(D.add(env.all.asOf, 28))}${env.poap ? " · from POAP + milestones" : " · load a POAP workbook for more"}</div></div></header>
-          ${U.table(["Date", "What", "Where"], la.map((r) => [D.fmt(r.date, false), `${pill(r.kind)} ${esc(r.item)}`, esc(r.where)]), { wrap: true })}
+          ${U.table(["Date", "What", "Where"], la.map((r) => [D.fmt(r.date, false), `${pill(r.kind)} ${ml(r.item)}`, ml(r.where)]), { wrap: true })}
           <footer class="sx-slide-foot"><span>${la.length ? "" : "Nothing scheduled in the next 4 weeks."}</span><span class="sx-foot-btns" data-export="${env.prefix}slide-look"><button class="btn btn-outline btn-sm" data-act="copy">Copy as picture</button><button class="btn btn-outline btn-sm" data-act="png">Download PNG</button></span></footer></article>`;
   }
   function changesSlide(env) {

@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const D = ATS.date, N = ATS.num, U = ATS.ui, RA = ATS.raid, esc = ATS.dom.esc;
+  const D = ATS.date, N = ATS.num, U = ATS.ui, RA = ATS.raid, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const lc = (s) => N.str(s).toLowerCase();
   const trunc = (s, n) => { s = N.str(s); return s.length > n ? s.slice(0, n - 1) + "…" : s; };
   const LV = ["Very High", "High", "Medium", "Low", "Very Low"];
@@ -14,7 +14,7 @@
   const LEVEL_COL = { "Very High": "#ef5b5b", High: "#ff9d5c", Medium: "#ffd66b", Low: "#c9e58f", "Very Low": "#9ad8b0", Unrated: "#d0d5dd" };
   const TEAL = "#0ea5a0";
   const dfmt = (d) => (d ? D.fmt(d, false) : "—");
-  const chip = (txt, cls) => `<span class="chip ${cls || "grey"}">${esc(txt || "—")}</span>`;
+  const chip = (txt, cls) => `<span class="chip ${cls || "grey"}">${ml(txt || "—")}</span>`;
   const statusChip = (s) => { const k = lc(s); return chip(s, /^(closed|resolved|approved|confirmed correct)/.test(k) ? "green" : /^(rejected|confirmed incorrect)/.test(k) ? "red" : /^(pending|unconfirmed|proposed|open|resolution)/.test(k) ? "amber" : "grey"); };
   const late = (iso, asOf) => iso && iso < asOf;
   const bars = (list) => RA.bandBars(list.map((x) => ({ label: x.label, color: x.color || TEAL, n: x.n })));
@@ -28,10 +28,10 @@
 
   // generic matrix (rows x cols), clickable cells
   function matrix(o) {
-    let h = `<div class="sx-mx" id="${o.id}" style="grid-template-columns:${o.rowW || 92}px repeat(${o.cols.length},minmax(0,1fr))"><div class="sx-mx-corner">${esc(o.corner || "")}</div>`;
-    h += o.cols.map((c) => `<div class="sx-mx-col">${esc(c.label)}</div>`).join("");
+    let h = `<div class="sx-mx" id="${o.id}" style="grid-template-columns:${o.rowW || 92}px repeat(${o.cols.length},minmax(0,1fr))"><div class="sx-mx-corner">${ml(o.corner || "")}</div>`;
+    h += o.cols.map((c) => `<div class="sx-mx-col">${ml(c.label)}</div>`).join("");
     o.rows.forEach((r, ri) => {
-      h += `<div class="sx-mx-row">${esc(r.label)}</div>`;
+      h += `<div class="sx-mx-row">${ml(r.label)}</div>`;
       o.cols.forEach((c, ci) => {
         const x = o.cell(r, c), n = x.items.length;
         h += `<button type="button" class="sx-mx-cell${n ? " has" : ""}" data-r="${ri}" data-c="${ci}" style="background:${x.color}${n ? "" : "33"}" title="${esc(r.label + " × " + c.label)}${n ? " — " + esc(x.items.map((i) => i.id).join(", ")) : ""}">${n ? `<b>${n}</b>` : ""}</button>`;
@@ -47,16 +47,16 @@
     mx.addEventListener("click", (e) => {
       const b = e.target.closest(".sx-mx-cell, .sx-heat-cell"); if (!b) return;
       const sel = itemsFor(b);
-      box.innerHTML = `<div class="sx-ctitle">${esc(title(b, sel))} <button class="btn btn-outline btn-sm" data-reset style="margin-left:8px">Show all</button></div>${render(sel)}`;
+      box.innerHTML = `<div class="sx-ctitle">${ml(title(b, sel))} <button class="btn btn-outline btn-sm" data-reset style="margin-left:8px">Show all</button></div>${render(sel)}`;
       box.querySelector("[data-reset]").onclick = () => { box.innerHTML = all(); };
     });
   }
 
   function frame(env, kind, o) {
     const key = "raid-" + kind;
-    const foot = `Source: RAID log · ${esc(env.data.config.programName)} · as of ${D.fmt(env.all.asOf)}${ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : ""}`;
+    const foot = `Source: RAID log · ${ml(env.data.config.programName)} · as of ${D.fmt(env.all.asOf)}${ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : ""}`;
     const rag = o.rag || "Grey";
-    return U.slide({ id: env.prefix + "slide-" + key, eyebrow: "Risks, Issues & Lessons — RAID log", title: o.title, sub: `${esc(env.period.label)} · <b>${esc(o.position)}</b>`, badge: U.ragBadge({ rag, autoRag: rag }), left: o.left, right: o.right, foot });
+    return U.slide({ id: env.prefix + "slide-" + key, eyebrow: "Risks, Issues & Lessons — RAID log", title: o.title, sub: `${ml(env.period.label)} · <b>${ml(o.position)}</b>`, badge: U.ragBadge({ rag, autoRag: rag }), left: o.left, right: o.right, foot });
   }
   function missing(env, kind, title, msg) {
     return { html: U.slide({ id: env.prefix + "slide-raid-" + kind, eyebrow: "Risks, Issues & Lessons — RAID log", title, left: `<div class="sx-callout info">${msg}</div>`, single: true, foot: "" }), draw() {} };
@@ -71,7 +71,7 @@
     const all = env.raid.risks.filter((r) => !r.archived), open = all.filter(RA.isOpenRisk), closed = all.filter((r) => !RA.isOpenRisk(r));
     const mit = open.filter((r) => /mitigat/i.test(r.status)), vh = open.filter((r) => r.rating === "Very High"), hi = open.filter((r) => r.rating === "High");
     const overdue = open.filter((r) => late(r.review, asOf)), soon = open.filter((r) => r.review && r.review >= asOf && r.review <= D.add(asOf, 14));
-    const tbl = (items) => U.table(["ID", "Risk", "Category", "L × I", "Rating", "Status", "Owner", "Review", "Mitigation"], items.map((r) => [`<b>${esc(r.id)}</b>${U.att(r, "Risk " + r.id)}`, esc(trunc(r.title, 110)), esc(r.category || "—"), r.l && r.i ? `${r.l}×${r.i}=${r.score}` : "—", RA.ratingChip(r.rating), statusChip(r.status), esc(trunc(r.owner, 28)), `<span style="${late(r.review, asOf) ? "color:#b42318;font-weight:700" : ""}">${dfmt(r.review)}</span>`, `<span class="sx-dim">${esc(trunc(r.mitigation, 160))}</span>`]), { wrap: true });
+    const tbl = (items) => U.table(["ID", "Risk", "Category", "L × I", "Rating", "Status", "Owner", "Review", "Mitigation"], items.map((r) => [`<b>${ml(r.id)}</b>${U.att(r, "Risk " + r.id)}`, ml(trunc(r.title, 110)), ml(r.category || "—"), r.l && r.i ? `${r.l}×${r.i}=${r.score}` : "—", RA.ratingChip(r.rating), statusChip(r.status), ml(trunc(r.owner, 28)), `<span style="${late(r.review, asOf) ? "color:#b42318;font-weight:700" : ""}">${dfmt(r.review)}</span>`, `<span class="sx-dim">${ml(trunc(r.mitigation, 160))}</span>`]), { wrap: true });
     const sorted = open.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
     const allTbl = () => `<div class="sx-ctitle">Open risks <span class="sx-csub">· ${open.length}, highest score first (mitigated included)</span></div>${open.length ? tbl(sorted) : '<div class="sx-empty-note">No open risks.</div>'}`;
     const left = `<div class="sx-stats">${U.stat(open.length, "Open risks")}${U.stat(vh.length + hi.length, "High / Very High")}${U.stat(mit.length, "Mitigated")}${U.stat(closed.length, "Closed")}${U.stat(overdue.length, "Reviews overdue")}</div>
@@ -101,7 +101,7 @@
     const overdue = open.filter((i) => late(i.target, asOf)), vh = open.filter((i) => i.rating === "Very High"), hi = open.filter((i) => i.rating === "High");
     const age = (i) => (i.reported ? Math.max(0, D.diff(i.reported, asOf)) : null);
     const ages = open.map(age).filter((x) => x != null);
-    const tbl = (items) => U.table(["ID", "Issue", "Rating", "Status", "Owner", "Reported", "Age", "Target", "Linked risk"], items.map((i) => [`<b>${esc(i.id)}</b>${U.att(i, "Issue " + i.id)}`, esc(trunc(i.title, 110)), RA.ratingChip(i.rating), statusChip(i.status), esc(trunc(i.owner, 26)), dfmt(i.reported), age(i) != null && RA.isOpenIssue(i) ? age(i) + "d" : "—", `<span style="${late(i.target, asOf) && RA.isOpenIssue(i) ? "color:#b42318;font-weight:700" : ""}">${dfmt(i.target)}</span>`, esc(i.originalRisk || "—")]), { wrap: true });
+    const tbl = (items) => U.table(["ID", "Issue", "Rating", "Status", "Owner", "Reported", "Age", "Target", "Linked risk"], items.map((i) => [`<b>${ml(i.id)}</b>${U.att(i, "Issue " + i.id)}`, ml(trunc(i.title, 110)), RA.ratingChip(i.rating), statusChip(i.status), ml(trunc(i.owner, 26)), dfmt(i.reported), age(i) != null && RA.isOpenIssue(i) ? age(i) + "d" : "—", `<span style="${late(i.target, asOf) && RA.isOpenIssue(i) ? "color:#b42318;font-weight:700" : ""}">${dfmt(i.target)}</span>`, ml(i.originalRisk || "—")]), { wrap: true });
     const sorted = open.slice().sort((a, b) => (b.score || 0) - (a.score || 0));
     const allTbl = () => `<div class="sx-ctitle">Open issues <span class="sx-csub">· ${open.length}, highest rating first</span></div>${open.length ? tbl(sorted) : '<div class="sx-empty-note">No open issues.</div>'}`;
     const rows = [5, 4, 3, 2, 1].map((v) => ({ key: v, label: ["", "Very Low", "Low", "Medium", "High", "Very High"][v] }));
@@ -136,7 +136,7 @@
     const unconf = all.filter((a) => stOf(a) === "Unconfirmed"), ok = all.filter((a) => stOf(a) === "Confirmed Correct"), bad = all.filter((a) => stOf(a) === "Confirmed Incorrect"), shut = all.filter((a) => stOf(a) === "Closed");
     const overdue = unconf.filter((a) => late(a.due, asOf)), soon = unconf.filter((a) => a.due && a.due >= asOf && a.due <= D.add(asOf, 30));
     const lowConf = unconf.filter((a) => confOf(a) === "Low");
-    const tbl = (items) => U.table(["ID", "Assumption", "Confidence", "Status", "Impact if wrong", "Validation action", "Due", "Raised by"], items.map((a) => [`<b>${esc(a.id)}</b>${U.att(a, "Assumption " + a.id)}`, esc(trunc(a.desc, 120)), chip(confOf(a), confOf(a) === "Low" ? "red" : confOf(a) === "Medium" ? "amber" : confOf(a) === "High" ? "green" : "grey"), statusChip(stOf(a)), `<span class="sx-dim">${esc(trunc(a.impact, 110))}</span>`, `<span class="sx-dim">${esc(trunc(a.validation, 110))}</span>`, `<span style="${late(a.due, asOf) && stOf(a) === "Unconfirmed" ? "color:#b42318;font-weight:700" : ""}">${dfmt(a.due)}</span>`, esc(trunc(a.by, 22))]), { wrap: true });
+    const tbl = (items) => U.table(["ID", "Assumption", "Confidence", "Status", "Impact if wrong", "Validation action", "Due", "Raised by"], items.map((a) => [`<b>${ml(a.id)}</b>${U.att(a, "Assumption " + a.id)}`, ml(trunc(a.desc, 120)), chip(confOf(a), confOf(a) === "Low" ? "red" : confOf(a) === "Medium" ? "amber" : confOf(a) === "High" ? "green" : "grey"), statusChip(stOf(a)), `<span class="sx-dim">${ml(trunc(a.impact, 110))}</span>`, `<span class="sx-dim">${ml(trunc(a.validation, 110))}</span>`, `<span style="${late(a.due, asOf) && stOf(a) === "Unconfirmed" ? "color:#b42318;font-weight:700" : ""}">${dfmt(a.due)}</span>`, ml(trunc(a.by, 22))]), { wrap: true });
     const sorted = unconf.slice().sort((a, b) => ((a.due || "9999") < (b.due || "9999") ? -1 : 1));
     const allTbl = () => `<div class="sx-ctitle">Assumptions still to validate <span class="sx-csub">· ${unconf.length}, earliest validation date first</span></div>${unconf.length ? tbl(sorted) : '<div class="sx-empty-note">Every assumption has been confirmed.</div>'}`;
     const rows = ["Low", "Medium", "High", "Not rated"].map((k) => ({ key: k, label: k + " confidence" })), cols = ["Unconfirmed", "Confirmed Correct", "Confirmed Incorrect"].concat(shut.length ? ["Closed"] : []).map((k) => ({ key: k, label: k }));
@@ -168,7 +168,7 @@
     const TM = ["Overdue", "Next 30 days", "31–60 days", "60+ days", "No date"], TC = { Overdue: "#ef5b5b", "Next 30 days": "#f5a524", "31–60 days": "#ffd66b", "60+ days": "#9ad8b0", "No date": "#d0d5dd" };
     const overdue = open.filter((d) => timing(d) === "Overdue"), due30 = open.filter((d) => timing(d) === "Next 30 days");
     const hiP = open.filter((d) => /^(very high|high)$/i.test(d.priority));
-    const tbl = (items) => U.table(["ID", "Dependency", "Type", "Priority", "Needed by", "From", "Owner", "Impact if not met"], items.map((d) => [`<b>${esc(d.id)}</b>${U.att(d, "Dependency " + d.id)}`, esc(trunc(d.desc, 110)), esc(d.type || "—"), RA.ratingChip(levelOf(d.priority) === "Unrated" ? d.priority : levelOf(d.priority)), `<span style="${timing(d) === "Overdue" && RA.isOpenDep(d) ? "color:#b42318;font-weight:700" : ""}">${d.required ? D.fmt(d.required, false) : "TBC"}</span>`, esc(trunc(d.from, 26)), esc(trunc(d.owner, 24)), `<span class="sx-dim">${esc(trunc(d.impact, 110))}</span>`]), { wrap: true });
+    const tbl = (items) => U.table(["ID", "Dependency", "Type", "Priority", "Needed by", "From", "Owner", "Impact if not met"], items.map((d) => [`<b>${ml(d.id)}</b>${U.att(d, "Dependency " + d.id)}`, ml(trunc(d.desc, 110)), ml(d.type || "—"), RA.ratingChip(levelOf(d.priority) === "Unrated" ? d.priority : levelOf(d.priority)), `<span style="${timing(d) === "Overdue" && RA.isOpenDep(d) ? "color:#b42318;font-weight:700" : ""}">${d.required ? D.fmt(d.required, false) : "TBC"}</span>`, ml(trunc(d.from, 26)), ml(trunc(d.owner, 24)), `<span class="sx-dim">${ml(trunc(d.impact, 110))}</span>`]), { wrap: true });
     const sorted = open.slice().sort((a, b) => ((a.required || "9999") < (b.required || "9999") ? -1 : 1));
     const allTbl = () => `<div class="sx-ctitle">Open dependencies <span class="sx-csub">· ${open.length}, earliest needed-by date first</span></div>${open.length ? tbl(sorted) : '<div class="sx-empty-note">No open dependencies.</div>'}`;
     const present = LV.concat(["Unrated"]).filter((l) => open.some((d) => levelOf(d.priority) === l));
@@ -199,7 +199,7 @@
     const ST = ["Pending", "Approved", "Rejected", "Superseded"], SC = { Pending: "#f5a524", Approved: "#22c55e", Rejected: "#ef5b5b", Superseded: "#98a2b3" };
     const pending = all.filter((d) => stOf(d) === "Pending"), inP = all.filter((d) => d.decided && d.decided >= per.start && d.decided <= per.end);
     const stale = pending.filter((d) => late(d.review, asOf));
-    const tbl = (items) => U.table(["ID", "Decision", "Category", "Status", "Decided", "By / forum", "Owner", "Rationale", "Impact", "Linked"], items.map((d) => [`<b>${esc(d.id)}</b>${U.att(d, "Decision " + d.id)}`, esc(trunc(d.title, 100)), esc(d.category || "—"), statusChip(stOf(d)), dfmt(d.decided), esc(trunc(d.maker, 26)), esc(trunc(d.owner, 22)), `<span class="sx-dim">${esc(trunc(d.rationale, 120))}</span>`, `<span class="sx-dim">${esc(trunc(d.impact, 100))}</span>`, esc(d.linked || "—")]), { wrap: true });
+    const tbl = (items) => U.table(["ID", "Decision", "Category", "Status", "Decided", "By / forum", "Owner", "Rationale", "Impact", "Linked"], items.map((d) => [`<b>${ml(d.id)}</b>${U.att(d, "Decision " + d.id)}`, ml(trunc(d.title, 100)), ml(d.category || "—"), statusChip(stOf(d)), dfmt(d.decided), ml(trunc(d.maker, 26)), ml(trunc(d.owner, 22)), `<span class="sx-dim">${ml(trunc(d.rationale, 120))}</span>`, `<span class="sx-dim">${ml(trunc(d.impact, 100))}</span>`, ml(d.linked || "—")]), { wrap: true });
     const pendSorted = pending.slice().sort((a, b) => ((a.review || "9999") < (b.review || "9999") ? -1 : 1));
     const decided = all.filter((d) => stOf(d) !== "Pending").sort((a, b) => ((b.decided || "") < (a.decided || "") ? -1 : 1));
     const cats = countBy(all, (d) => d.category).map((x) => x.label).slice(0, 8);

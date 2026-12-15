@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, U = ATS.ui, esc = ATS.dom.esc;
+  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, U = ATS.ui, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const C = U.C;
   const P = (ATS.programme = {});
   const st = { mode: "month", key: null, tab: "heatmap", kpi: "execution", reg: "tsr", q: "", sort: "severity" };
@@ -67,7 +67,7 @@
     const cols = K.KPI_META;
     const sorted = rows.slice().sort((a, b) => (st.sort === "name" ? a.name.localeCompare(b.name) : sev(b) - sev(a) || a.name.localeCompare(b.name)));
     return `<div class="table-wrap"><table class="sx-matrix sx-hm"><thead><tr><th style="text-align:left">Portfolio</th><th>Overall</th>${cols.map((c) => `<th class="sx-vh" title="${esc(c.name)}"><span>${SHORT[c.key]}</span></th>`).join("")}</tr></thead><tbody>
-      ${sorted.map((r) => `<tr><td class="topic"><a data-open="${esc(r.name)}" style="cursor:pointer">${esc(r.name)}</a></td>
+      ${sorted.map((r) => `<tr><td class="topic"><a data-open="${esc(r.name)}" style="cursor:pointer">${ml(r.name)}</a></td>
         <td><span class="sx-cellrag" style="background:${R.color(r.all.overall.rag)}" title="Overall ${esc(r.all.overall.rag)}${r.all.overall.declared ? " (declared)" : ""}">${U.ragLetter(r.all.overall.rag)}</span></td>
         ${cols.map((c) => { const x = kpi(r, c.key); return `<td><span class="sx-cellrag" data-open="${esc(r.name)}" data-page="${c.key}" style="background:${R.color(x.rag)};cursor:pointer" title="${esc(r.name + " — " + c.name + ": " + x.position)}">${U.ragLetter(x.rag)}</span></td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div>
@@ -81,11 +81,11 @@
       const ex = kpi(r, "execution"), dd = kpi(r, "dde"), en = kpi(r, "environment");
       const conc = sc.filter((x) => x.rag === "Red" || x.rag === "Amber").sort((x, y) => RANK[y.rag] - RANK[x.rag]).slice(0, 3);
       return `<article class="sx-pcard" data-open="${esc(r.name)}">
-        <div class="pc-top"><div><div class="pc-name">${esc(r.name)}</div><div class="pc-sub">${r.p.poap ? "POAP · " : ""}${r.p.raid ? "RAID · " : ""}${K.weeks(r.p.kpi).length} weeks of data</div></div>${R.chip(r.all.overall.rag)}</div>
+        <div class="pc-top"><div><div class="pc-name">${ml(r.name)}</div><div class="pc-sub">${r.p.poap ? "POAP · " : ""}${r.p.raid ? "RAID · " : ""}${K.weeks(r.p.kpi).length} weeks of data</div></div>${R.chip(r.all.overall.rag)}</div>
         <div class="pc-bar"><span style="width:${(g / n) * 100}%;background:${C.green}"></span><span style="width:${(a / n) * 100}%;background:${C.amber}"></span><span style="width:${(rd / n) * 100}%;background:${C.red}"></span></div>
         <div class="pc-nums"><div><b>${g}</b><span>Green</span></div><div><b>${a}</b><span>Amber</span></div><div><b>${rd}</b><span>Red</span></div>
           <div><b>${ex.empty ? "—" : N.pct(ex.detail.execPct)}</b><span>Executed</span></div><div><b>${dd.empty || !dd.detail.open ? 0 : dd.detail.open.length}</b><span>Open defects</span></div><div><b>${en.empty ? "—" : N.pct1(en.detail.avail)}</b><span>Availability</span></div></div>
-        <ul class="pc-conc">${conc.length ? conc.map((x) => `<li>${R.dot(x.rag)}<b>${esc(x.name)}</b> — ${esc(x.position)}</li>`).join("") : "<li>All reported KPIs are Green.</li>"}</ul>
+        <ul class="pc-conc">${conc.length ? conc.map((x) => `<li>${R.dot(x.rag)}<b>${ml(x.name)}</b> — ${ml(x.position)}</li>`).join("") : "<li>All reported KPIs are Green.</li>"}</ul>
       </article>`;
     }).join("")}</div>`;
   }
@@ -94,18 +94,18 @@
     const opts = K.KPI_META.map((m) => `<option value="${m.key}" ${m.key === st.kpi ? "selected" : ""}>${esc(m.name)}</option>`).join("");
     const have = rows.filter((r) => kpi(r, st.kpi).metric && kpi(r, st.kpi).metric.value != null);
     const meta = K.metaByKey[st.kpi];
-    const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [`<a data-open="${esc(r.name)}" data-page="${st.kpi}" style="cursor:pointer;font-weight:700">${esc(r.name)}</a>`, esc(x.position), R.chip(x.rag), U.deltaChip(x) || "—"]; }), { wrap: true });
-    return `<div class="sx-toolbar"><label>KPI</label><select id="pg-kpi">${opts}</select><span class="sx-dim">${have.length} of ${rows.length} portfolios have data for ${esc(meta.name)}</span></div>
+    const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [`<a data-open="${esc(r.name)}" data-page="${st.kpi}" style="cursor:pointer;font-weight:700">${ml(r.name)}</a>`, ml(x.position), R.chip(x.rag), U.deltaChip(x) || "—"]; }), { wrap: true });
+    return `<div class="sx-toolbar"><label>KPI</label><select id="pg-kpi">${opts}</select><span class="sx-dim">${have.length} of ${rows.length} portfolios have data for ${ml(meta.name)}</span></div>
       <div class="sx-chartbox" style="height:${Math.max(240, have.length * 34 + 60)}px"><canvas id="pg-cmp"></canvas></div>${tbl}`;
   }
 
   function registers(rows) {
     const q = st.q.toLowerCase();
     const defs = {
-      tsr: { label: "TSRs", heads: ["Portfolio", "TSR", "Received", "Returned", "Working days", "SLA"], get: (r) => (kpi(r, "tsr").detail.items || []).map((x) => [r.name, `<b>${esc(x.t.ref)}</b>`, D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), `<b>${x.wd}</b>`, x.over ? R.chip("Red", "Over") : R.chip("Green", "Within")]) },
-      defects: { label: "Open defects", heads: ["Portfolio", "ID", "Summary", "Priority", "Status", "Age (WD)", "Owner"], get: (r) => { const a = kpi(r, "aging"); return a.empty ? [] : a.detail.open.map((x) => [r.name, `<b>${esc(x.d.id)}</b>`, esc(x.d.summary), esc(x.d.priority), esc(x.d.status), `<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`, esc(x.d.owner)]); } },
-      milestones: { label: "Milestones at risk", heads: ["Portfolio", "Milestone", "Due", "Status", "Delay (days)"], get: (r) => { const m = kpi(r, "milestones"); return m.empty ? [] : m.detail.ev.filter((e) => e.status === "Overdue" || e.rag === "Amber" || e.status === "Completed Late").map((e) => [r.name, esc(e.m.name), D.fmt(e.m.due, false), `${R.chip(e.rag, e.status)}`, e.delay || "—"]); } },
-      raid: { label: "High RAID items", heads: ["Portfolio", "ID", "Item", "Rating", "Owner"], get: (r) => { const x = kpi(r, "raid"); if (x.empty) return []; const hi = (i) => i.rating === "High" || i.rating === "Very High"; return x.detail.risksOpen.filter(hi).map((i) => [r.name, `<b>${esc(i.id)}</b>`, esc(i.title), ATS.raid.ratingChip(i.rating), esc(i.owner)]).concat(x.detail.issuesOpen.filter(hi).map((i) => [r.name, `<b>${esc(i.id)}</b>`, esc(i.title), ATS.raid.ratingChip(i.rating), esc(i.owner)])); } },
+      tsr: { label: "TSRs", heads: ["Portfolio", "TSR", "Received", "Returned", "Working days", "SLA"], get: (r) => (kpi(r, "tsr").detail.items || []).map((x) => [r.name, `<b>${ml(x.t.ref)}</b>`, D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), `<b>${x.wd}</b>`, x.over ? R.chip("Red", "Over") : R.chip("Green", "Within")]) },
+      defects: { label: "Open defects", heads: ["Portfolio", "ID", "Summary", "Priority", "Status", "Age (WD)", "Owner"], get: (r) => { const a = kpi(r, "aging"); return a.empty ? [] : a.detail.open.map((x) => [r.name, `<b>${ml(x.d.id)}</b>`, ml(x.d.summary), ml(x.d.priority), ml(x.d.status), `<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`, ml(x.d.owner)]); } },
+      milestones: { label: "Milestones at risk", heads: ["Portfolio", "Milestone", "Due", "Status", "Delay (days)"], get: (r) => { const m = kpi(r, "milestones"); return m.empty ? [] : m.detail.ev.filter((e) => e.status === "Overdue" || e.rag === "Amber" || e.status === "Completed Late").map((e) => [r.name, ml(e.m.name), D.fmt(e.m.due, false), `${R.chip(e.rag, e.status)}`, e.delay || "—"]); } },
+      raid: { label: "High RAID items", heads: ["Portfolio", "ID", "Item", "Rating", "Owner"], get: (r) => { const x = kpi(r, "raid"); if (x.empty) return []; const hi = (i) => i.rating === "High" || i.rating === "Very High"; return x.detail.risksOpen.filter(hi).map((i) => [r.name, `<b>${ml(i.id)}</b>`, ml(i.title), ATS.raid.ratingChip(i.rating), ml(i.owner)]).concat(x.detail.issuesOpen.filter(hi).map((i) => [r.name, `<b>${ml(i.id)}</b>`, ml(i.title), ATS.raid.ratingChip(i.rating), ml(i.owner)])); } },
     };
     const d = defs[st.reg];
     let data = [].concat(...rows.map(d.get)).filter((r) => !q || r.join(" ").toLowerCase().includes(q));
@@ -135,7 +135,7 @@
     const prog = (ps[0].kpi.config.programme || "").trim();
     root.innerHTML = `
       <div class="sx-head">
-        <div><div class="sx-eyebrow">Programme overview</div><h2>${esc(prog || "All portfolios")} — ${esc(label(st.key))}</h2>
+        <div><div class="sx-eyebrow">Programme overview</div><h2>${ml(prog || "All portfolios")} — ${ml(label(st.key))}</h2>
           <div class="sx-sub">${a.n} portfolio${a.n === 1 ? "" : "s"} · each fills its own weekly workbook — this page is derived from all of them</div></div>
         <div class="sx-controls">
           <div class="toggle-pill" id="pg-mode"><button data-m="month" class="${st.mode === "month" ? "active" : ""}">Monthly</button><button data-m="week" class="${st.mode === "week" ? "active" : ""}">Weekly</button></div>
@@ -151,7 +151,7 @@
       </div>
       <div class="toggle-pill" id="pg-tabs" style="margin-bottom:14px">${[["heatmap", "Heat-map"], ["cards", "Portfolio cards"], ["compare", "Compare a KPI"], ["registers", "Registers"]].map(([k, l]) => `<button data-t="${k}" class="${k === st.tab ? "active" : ""}">${l}</button>`).join("")}</div>
       <article class="sx-slide" id="pg-slide"><div id="pg-body">${st.tab === "heatmap" ? heatmap(rows) : st.tab === "cards" ? cards(rows) : st.tab === "compare" ? compare(rows) : registers(rows)}</div>
-        <footer class="sx-slide-foot"><span>${esc(label(st.key))} · ${a.n} portfolios${ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : ""}</span><span class="sx-foot-btns" data-export="pg-slide"><button class="btn btn-outline btn-sm" data-act="copy">Copy as picture</button><button class="btn btn-outline btn-sm" data-act="png">Download PNG</button></span></footer></article>`;
+        <footer class="sx-slide-foot"><span>${ml(label(st.key))} · ${a.n} portfolios${ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : ""}</span><span class="sx-foot-btns" data-export="pg-slide"><button class="btn btn-outline btn-sm" data-act="copy">Copy as picture</button><button class="btn btn-outline btn-sm" data-act="png">Download PNG</button></span></footer></article>`;
 
     // wiring
     const rerender = () => P.render();

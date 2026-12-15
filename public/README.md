@@ -137,9 +137,9 @@ ATS_Dashboard/
 │   └── Self Assessment/            ←   (also has a sample POAP + RAID log)
 ├── ATS_Program/                    ← put YOUR portfolio folders here (see section 2; git-ignored)
 ├── assets/                         ← code + bundled libraries (SheetJS, Chart.js, PptxGenJS, html2canvas, jsPDF) + `pptx-template.js` (the client PowerPoint theme) — all offline
-├── tools/                          ← schema docs, sample builder, guide builder, QA server
-├── presentation/                   ← the intro deck
-└── archive/legacy_portfolio_explorer/   ← the first multi-portfolio explorer (superseded)
+├── samples/                        ← fictional samples only: portfolios, test snapshot, dashboards.sample.json, a pretend Jira (see samples/README.md)
+├── tools/                          ← schema docs, guide builder, QA server
+└── presentation/                   ← the intro deck
 ```
 
 ## 8. Confidentiality
@@ -159,7 +159,7 @@ Everything committed to this repository is **fictional sample data** and blank t
 ## 10. Customising
 * Thresholds, budget, dates → `Config`. Topics / dropdown values → `Lists`.
 * Colours/branding → CSS variables at the top of `assets/css/style.css`.
-* Rebuild the embedded demo after changing files in `samples/`: `node tools/build_sample_js.js`.
+* The dashboard starts empty and has no built-in demo data. To try it, load `samples/ATS_Program_SAMPLE` with **Load program folder** (the published site also offers it as a zip).
 * Rebuild the Word/Markdown filling guide after editing its content: `NODE_PATH=$(npm root -g) node tools/build_filling_guide.js`.
 * Regression sweep: with the dashboard open, run `fetch("tools/qa_harness.js").then(r => r.text()).then(eval)` in the browser console, then `await QA.sweepAll()` — it opens every page for every portfolio and reports errors, broken text, overflow and empty charts.
 * The PowerPoint export sits on the client template. To change the look, rebuild the embedded theme from the new deck: `python3 tools/build_pptx_template.py "/path/to/Template.pptx"` (keeps masters, layouts, theme and logos; drops every slide, chart, note and personal metadata).
@@ -197,5 +197,12 @@ The dashboard is a static site, so GitLab Pages can serve it; `.gitlab-ci.yml` p
 ## 13. Attachments: pictures and Outlook emails inside the Excel files
 Put a screenshot (*Insert → Pictures*) or an email (*Insert → Object → Create from File*, tick *Display as icon*, or drag it from Outlook) on the row of a note, defect, TSR, milestone, risk, issue, decision or plan item. After **Refresh data** a paperclip appears next to that item; click it for the **Evidence viewer** (zoomable pictures, a readable email card with its own attachments, *Download*, *Save as .eml*, a gallery and keyboard shortcuts) and see everything in one place under **Appendix → Evidence library**. Details: `docs/HOW_TO_FILL_DATA.md` section 5.10. Email HTML is rendered in a locked-down frame (no scripts, no remote content).
 
-* How it works: `assets/js/attachments.js` reads the `.xlsx` package (floating pictures, embedded objects, pictures placed in cells) and an Outlook `.msg` reader; `assets/js/attachments-ui.js` is the viewer; `tools/xlsx_embed.js` and `tools/make_msg.js` build test/demo files; `tools/build_sample_attachments.js` adds the fictional demo attachments to the *Self Assessment* sample (rebuild with `node tools/build_sample_js.js`).
+* How it works: `assets/js/attachments.js` reads the `.xlsx` package (floating pictures, embedded objects, pictures placed in cells) and an Outlook `.msg` reader; `assets/js/attachments-ui.js` is the viewer; `tools/xlsx_embed.js` and `tools/make_msg.js` build test/demo files; `tools/build_sample_attachments.js` adds the fictional demo attachments to the *Self Assessment* sample.
 * Limits: objects inserted as *links* (not embedded) are not stored in the workbook and cannot be shown; an email nested inside an email can be viewed and saved as `.eml` but not as `.msg`; Windows metafile previews (`.emf`) are downloadable only.
+
+## 14. Settings, Jira / Confluence and Test Management
+* **Settings** (sidebar → Setup): the SharePoint folder your Excel files live in (with the steps for clients), the Jira and Confluence connections (token typed in the browser, optional "remember"), and how Jira issues map to portfolios, topics, status and automation.
+* **Test Management** (sidebar → Quality): **Pull from Jira** reads your test cases and their status, then shows clickable charts (status, topic, portfolio, priority, trend), an execution heat-map and an Automation section. Every click shows the number of matching test cases and lists them.
+* Optional: feed the counts into the Weekly Report / Monthly Council *Test Execution Progress* KPI (Settings → Test mapping).
+* Clients need no Jira access: **Export snapshot** writes `ATS_Test_Management.xlsx`; keep it in the shared folder and it loads with the rest.
+* Full guide, including what to ask your Jira admin if the browser is blocked (CORS): `docs/SETTINGS_AND_TEST_MANAGEMENT.md`. Try it without Jira: `node samples/jira-demo/mock_jira.js`.

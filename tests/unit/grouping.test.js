@@ -108,6 +108,7 @@ test('real sample folder groups into five portfolios; only Self Assessment has P
       if (e.isDirectory()) return walk(path.join(dir, e.name), rel ? rel + '/' + e.name : e.name);
       if (!/\.xlsx$/i.test(e.name)) return;
       const wb = readWb(path.join(dir, e.name));
+      if (ATS.tests.detect(wb)) return;                       // the test-management snapshot is not a portfolio workbook
       const kind = ATS.kpi.detect(wb) ? 'kpi' : ATS.poap.detect(wb) ? 'poap' : ATS.raid.detect(wb) ? 'raid' : null;
       assert.ok(kind, e.name + ' should be recognised as an ATS workbook');
       const parsed = ATS[kind].parse(wb);

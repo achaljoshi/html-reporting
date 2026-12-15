@@ -1,6 +1,7 @@
 // End-to-end smoke tests: the real app in real Chromium, served by tools/serve.js (see playwright.config.js).
 // Helpers in tools/qa_harness.js (QA.sweep, QA.variant, ...) are injected into the page; QA agents can reuse them.
 const { test, expect } = require('@playwright/test');
+const { useFolderInput, loadSample } = require('../helpers/e2e.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,9 +13,11 @@ async function openApp(page) {
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
+  await useFolderInput(page);
   await page.goto('/index.html');
   await page.waitForSelector('.nav-item');
-  await page.waitForFunction(() => window.ATS && ATS.hasData() && document.querySelector('#view-programme').innerText.length > 50);
+  await loadSample(page);
+  await page.waitForFunction(() => document.querySelector('#view-programme').innerText.length > 50);
   return errors;
 }
 const inject = (page) => page.addScriptTag({ content: HARNESS });
@@ -24,11 +27,11 @@ const go = async (page, view, title) => {
   await expect(page.locator('#view-' + view)).toBeVisible();
 };
 
-test('app loads from the server with the five sample portfolios and no page errors', async ({ page }) => {
+test('app loads empty, then the sample folder loads the five sample portfolios, with no page errors', async ({ page }) => {
   const errors = await openApp(page);
   await expect(page).toHaveTitle(/ATS Program/);
   expect(await page.evaluate(() => ATS.portfolioNames())).toEqual(PORTFOLIOS);
-  await expect(page.locator('#program-status')).toContainText('Demo data loaded');
+  await expect(page.locator('#program-status')).toContainText('ATS_Program_SAMPLE');
   // the portfolio picker (visible on the single-portfolio sections) lists all five
   await go(page, 'monthly', 'Monthly Council');
   await expect(page.locator('#portfolio-select option')).toHaveText(PORTFOLIOS);
@@ -147,5 +150,209 @@ test('a portfolio without a POAP says so instead of breaking', async ({ page }) 
   await page.selectOption('#portfolio-select', 'VAT');
   await go(page, 'poap', 'POAP — Plan on a Page');
   await expect(page.locator('#view-poap')).toContainText('No POAP for VAT');
+  expect(errors).toEqual([]);
+});
+
+test('first visit shows no data, no demo button, and offers the sample zip; stale demo data from an older version is dropped', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/index.html');
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  expect(await page.evaluate(() => typeof window.ATS_SAMPLE)).toBe('undefined');
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
+  await expect(page.locator('[data-load="sample"]')).toHaveCount(0);
+  await expect(page.locator('a[href="samples/ATS_Program_SAMPLE.zip"]')).toBeVisible();
+  // an older version saved demo data in the browser: it must not come back
+  await page.evaluate(async () => {
+    await ATS.loadPersisted();
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('ats-handles', 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    await new Promise((res) => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').put({ ver: ATS.VER, portfolios: { Demo: {} }, order: ['Demo'], current: 'Demo', meta: { source: 'sample' } }, 'program'); t.oncomplete = res; });
+  });
+  await page.reload();
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
+  expect(errors).toEqual([]);
+});
+
+test('Resource Position lists every role: a roster longer than 14 is not cut off', async ({ page }) => {
+  const errors = await openApp(page);
+  const r = await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0], data = ATS.store.portfolios[name].kpi;
+    const extra = Array.from({ length: 12 }, (_, i) => ({ role: 'Extra tester ' + (i + 1), name: 'Person ' + (i + 1), org: 'Org', alloc: 1, status: 'Active', start: null, end: null }));
+    data.resourcing = data.resourcing.concat(extra);
+    const we = data.snapshots[data.snapshots.length - 1].weekEnding;
+    const res = ATS.kpi.computeAll(data, ATS.kpi.weekPeriod(we), { today: '2099-01-01' }).byKey.resource;
+    const html = ATS.kpiPages.resource(res, { prefix: 't-' }).left;
+    const rows = (html.match(/<tbody>[\s\S]*<\/tbody>/) || [''])[0].split('<tr>').length - 1;
+    return { rows, expected: res.detail.roster.length + res.detail.planned.length };
+  });
+  expect(r.expected).toBeGreaterThan(14);
+  expect(r.rows).toBe(r.expected);
+  expect(errors).toEqual([]);
+});
+
+test('Resource Position filters: search, organisation (several at once), status, role, allocation, timing; clear restores all', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0]; ATS.setPortfolio(name);
+    const data = ATS.store.portfolios[name].kpi, we = data.snapshots[data.snapshots.length - 1].weekEnding;
+    data.resourcing = [
+      { role: 'Test Lead', name: 'Ann Lee', org: 'Alpha Ltd', alloc: 1, status: 'Active', start: '2020-01-01', end: null },
+      { role: 'Tester', name: 'Bob Ray', org: 'Alpha Ltd', alloc: 0.5, status: 'Active', start: '2020-01-01', end: ATS.date.add(we, 30) },
+      { role: 'Tester', name: 'Cy Dunn', org: 'Beta Corp', alloc: 1, status: 'Active', start: ATS.date.add(we, -20), end: null },
+      { role: 'Analyst', name: 'Di Poe', org: 'Gamma Inc', alloc: null, status: 'Active', start: '2020-01-01', end: null },
+      { role: 'Tester', name: 'Ed Fox', org: 'Beta Corp', alloc: 1, status: 'Planned', start: ATS.date.add(we, 40), end: null },
+    ];
+  });
+  await page.locator('.nav-item[data-view="monthly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'Resource Position' }).first().click();
+  const rows = page.locator('[id$="rs-tbl"] tbody tr'), count = page.locator('[id$="rs-count"]');
+  await expect(rows).toHaveCount(5);
+  await expect(count).toContainText('Showing 5 of 5');
+  await page.locator('[data-rs="org"][data-v="Alpha Ltd"]').click();
+  await expect(rows).toHaveCount(2);
+  await page.locator('[data-rs="org"][data-v="Beta Corp"]').click();                // several organisations at once
+  await expect(rows).toHaveCount(4);
+  await page.locator('[data-rs="status"][data-v="Planned"]').click();
+  await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Ed Fox');
+  await page.locator('[data-rs-clear]').click();
+  await expect(rows).toHaveCount(5);
+  await page.selectOption('[data-rs-sel="role"]', 'Tester'); await expect(rows).toHaveCount(3);
+  await page.selectOption('[data-rs-sel="alloc"]', 'part'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Bob Ray');
+  await page.locator('[data-rs-clear]').click();
+  await page.selectOption('[data-rs-sel="alloc"]', 'none'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Di Poe');
+  await page.locator('[data-rs-clear]').click();
+  await page.selectOption('[data-rs-sel="timing"]', 'joined'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Cy Dunn');
+  await page.selectOption('[data-rs-sel="timing"]', 'ending'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Bob Ray');
+  await page.selectOption('[data-rs-sel="timing"]', 'starting'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Ed Fox');
+  await page.locator('[data-rs-clear]').click();
+  await page.fill('[data-rs-q]', 'gamma'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Di Poe');
+  await page.fill('[data-rs-q]', 'nobody'); await expect(rows.first()).toContainText('No data'); await expect(count).toContainText('Showing 0 of 5');
+  await page.locator('[data-rs-clear]').click();
+  await expect(rows).toHaveCount(5);
+  expect(errors).toEqual([]);
+});
+
+test('Readiness page: the Notes column has its own line per topic and Excel line breaks are kept', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0]; ATS.setPortfolio(name);
+    ATS.store.portfolios[name].kpi.readiness.forEach((last) => {                       // every row, so the one shown for the period is covered
+      last.notes = 'Note line one\nNote line two <b>not bold</b>';
+      last.areas.resources.note = 'Resource line one\nResource line two';
+      last.roadToGreen = 'Step 1\nStep 2';
+    });
+  });
+  await page.locator('.nav-item[data-view="monthly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'SIT Readiness' }).first().click();
+  const notes = page.locator('.rd-notes').first();
+  await expect(notes).toContainText('Notes');
+  await expect(notes.locator('br')).toHaveCount(1);
+  await expect(notes).toContainText('<b>not bold</b>');                               // shown as text, not interpreted
+  await expect(page.locator('.rd-line', { hasText: 'Resources' }).first().locator('br')).toHaveCount(1);
+  await expect(page.locator('.rd-green').first().locator('br')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('line breaks typed in an Excel cell are kept in every table, not just Readiness (RAID, lessons, commentary)', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const name = ATS.portfolioNames().find((n) => ATS.store.portfolios[n].raid && ATS.store.portfolios[n].raid.risks.length); ATS.setPortfolio(name);
+    const p = ATS.store.portfolios[name];
+    p.raid.risks.forEach((r) => { r.title = 'Risk line one\nRisk line two'; r.mitigation = 'Mitigate A\nMitigate B'; });
+    p.kpi.lessons.forEach((l) => { l.lesson = 'Lesson one\nLesson two'; l.action = 'Do this\nthen that'; });
+  });
+  await page.locator('.nav-item[data-view="monthly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'Risks' }).first().click();
+  expect(await page.locator('.sx-stage td.sx-wrap br, #view-monthly td.sx-wrap br').count()).toBeGreaterThan(1);
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'Lessons Learned' }).first().click();
+  expect(await page.locator('#view-monthly td.sx-wrap br').count()).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});
+
+for (const [view, noun, many] of [['weekly', 'week', 'Weeks'], ['monthly', 'month', 'month']]) {
+  test(`${view} report: tick several ${noun}s in the dropdown and the page shows them combined`, async ({ page }) => {
+    const errors = await openApp(page);
+    await page.locator(`.nav-item[data-view="${view}"]`).click();
+    const root = page.locator(`#view-${view}`), btn = root.locator('.ms-btn'), boxes = root.locator('.ms-list input[type="checkbox"]');
+    await expect(btn).not.toContainText('selected');
+    const heading = root.locator('.sx-head h2');
+    const single = await heading.innerText();
+    await btn.click();
+    await expect(root.locator('.ms-pop')).toBeVisible();
+    expect(await boxes.count()).toBeGreaterThan(2);
+    await expect(root.locator('.ms-list input:checked')).toHaveCount(1);                // one pick by default
+    const first = boxes.first();
+    await root.locator('.ms-quick button[data-q="latest"]').click();                   // start from the newest
+    await expect(first).toBeChecked();
+    await boxes.nth(1).check();                                                         // tick the one before it
+    await expect(btn).toContainText('2 ' + noun + 's selected');
+    await expect(root.locator('.ms-pop')).toBeVisible();                                // the list stays open while ticking
+    await expect(heading).not.toHaveText(single);
+    await expect(root.locator('.sx-sub')).toContainText('combined data');
+    await expect(boxes.nth(1)).toBeChecked();
+    // the page really is the combined period
+    // never an empty selection: unticking the last pick puts the tick back
+    await root.locator('.ms-quick button[data-q="latest"]').click();
+    await expect(btn).not.toContainText('selected');
+    await boxes.first().click();
+    await expect(boxes.first()).toBeChecked();
+    // quick picks
+    await root.locator('.ms-quick button[data-q="last3"]').click();
+    await expect(btn).toContainText('3 ' + noun + 's selected');
+    // closing: click outside
+    await heading.click();
+    await expect(root.locator('.ms-pop')).toBeHidden();
+    // previous moves the whole selection one step back
+    const before = await heading.innerText();
+    await root.locator('.sx-controls button[title^="Previous"]').click();
+    await expect(heading).not.toHaveText(before);
+    await expect(btn).toContainText('3 ' + noun + 's selected');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Test Execution Progress: Execution % column replaces Designed, and the Updates section lists the Updates sheet', async ({ page }) => {
+  const errors = await openApp(page);
+  const we = await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0]; ATS.setPortfolio(name);
+    const data = ATS.store.portfolios[name].kpi, weeks = ATS.kpi.weeks(data), a = weeks[weeks.length - 2], b = weeks[weeks.length - 1];
+    data.updates = [
+      { row: 6, weekEnding: a, kpi: 'Test Execution Progress', text: 'Earlier point\nwith a second line', owner: 'Alex' },
+      { row: 7, weekEnding: b, kpi: 'Test Execution Progress', text: 'Latest point <b>x</b>', owner: '' },
+      { row: 8, weekEnding: b, kpi: 'Defect Aging', text: 'Belongs to another KPI', owner: '' },
+    ];
+    return [a, b];
+  });
+  await page.locator('.nav-item[data-view="weekly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  const stage = page.locator('#view-weekly .sx-stage');
+  const heads = await stage.locator('table.data-table thead th').allInnerTexts();
+  expect(heads.map((h) => h.trim().toLowerCase())).toContain('execution %');
+  expect(heads.map((h) => h.trim().toLowerCase())).not.toContain('designed');
+  expect(heads.map((h) => h.trim().toLowerCase())).not.toContain('% executed');
+  const up = stage.locator('.sx-panel.up');
+  await expect(up).toContainText('Updates'); await expect(up).toContainText('From Excel');
+  await expect(up.locator('li')).toHaveCount(1);                                        // newest week selected: only its point
+  await expect(up).toContainText('Latest point <b>x</b>');                              // text, not markup
+  await expect(up).not.toContainText('Belongs to another KPI');
+  // tick the week before: both points, oldest first, with its line break kept
+  await page.locator('#view-weekly .ms-btn').click();
+  await page.locator('#view-weekly .ms-list input[type="checkbox"]').nth(1).check();
+  await expect(up.locator('li')).toHaveCount(2);
+  await expect(up.locator('li').first()).toContainText('Earlier point');
+  await expect(up.locator('li').first().locator('br')).toHaveCount(1);
+  await expect(up.locator('li').first()).toContainText('Alex');
+  // another KPI without updates shows no Updates panel; this one with none says how to add them
+  await page.evaluate(() => { const n = ATS.portfolioNames()[0]; ATS.store.portfolios[n].kpi.updates = []; ATS.emit('data'); });
+  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  await expect(page.locator('#view-weekly .sx-panel.up')).toContainText('Add rows to the Updates sheet');
+  expect(we.length).toBe(2);
   expect(errors).toEqual([]);
 });

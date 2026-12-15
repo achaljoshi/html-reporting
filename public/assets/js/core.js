@@ -14,7 +14,9 @@
   const $all = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) =>
     String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  ATS.dom = { $, $all, esc };
+  // text from an Excel cell: escaped, with the cell's own line breaks (Alt+Enter) kept as <br>. Use esc() inside attributes.
+  const ml = (s) => esc(s).replace(/\r\n|\r|\n/g, "<br>");
+  ATS.dom = { $, $all, esc, ml };
 
   // ------------------------------------------------------------------
   // Dates — everything is an ISO "YYYY-MM-DD" string; math is done at local midnight
@@ -250,7 +252,7 @@
   ATS.on = (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); };
   ATS.emit = (ev, payload) => { (listeners[ev] || []).forEach((fn) => { try { fn(payload); } catch (e) { console.error(e); } }); };
 
-  ATS.VER = 9; // bump when parsed-data shape changes (invalidates cached data)
+  ATS.VER = 11; // bump when parsed-data shape changes (invalidates cached data)
   ATS.store = { portfolios: {}, order: [], current: null, kpi: null, poap: null, raid: null, meta: { source: "none", loadedAt: null, files: [] } };
 
   ATS.portfolioNames = () => ATS.store.order.slice();
@@ -292,6 +294,7 @@
       const db = await idb();
       const p = await new Promise((res) => { const q = db.transaction("data").objectStore("data").get("program"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); });
       if (!p || p.ver !== ATS.VER || !p.order || !p.order.length) return false;
+      if (p.meta && p.meta.source === "sample") { ATS.clearPersisted(); return false; }   // demo data saved by an older version of the app: start empty
       const st = ATS.store;
       st.portfolios = p.portfolios; st.order = p.order; st.meta = p.meta || st.meta;
       if (ATS.att && ATS.att.rebuild) ATS.att.rebuild();                       // attachments restored with the data
@@ -301,14 +304,6 @@
   };
   ATS.clearPersisted = async function () { try { const db = await idb(); db.transaction("data", "readwrite").objectStore("data").delete("program"); } catch (e) {} };
 
-  ATS.useSample = function () {
-    const s = window.ATS_SAMPLE;
-    if (!s || !s.portfolios || !s.portfolios.length) return false;
-    applyPortfolios(s.portfolios, { source: "sample", loadedAt: new Date().toISOString(), files: s.files || [] });
-    persist();
-    ATS.emit("data");
-    return true;
-  };
   // Display marker for demo data is switched off on purpose (no "SAMPLE DATA" labels anywhere); data origin is still in store.meta.source
   ATS.isSample = function () { return false; };
 
@@ -390,12 +385,13 @@
   ATS.loadFiles = async function (files, label, opts) {
     opts = opts || {};
     const xl = Array.from(files).filter((f) => /\.xlsx?$/i.test(f.name) && !f.name.startsWith("~$"));
-    const items = [], report = [];
+    const items = [], report = [], snaps = [];
     for (const f of xl) {
       try {
         const buf = await readBuffer(f);
         const wb = XLSX.read(new Uint8Array(buf), { type: "array", cellDates: true });
         let kind = null;
+        if (ATS.tests && ATS.tests.detect(wb)) { snaps.push({ f, parsed: ATS.tests.parse(wb) }); report.push({ name: f.name, kind: "tests", dir: dirOf(f), note: `Test management snapshot · ${snaps[snaps.length - 1].parsed.total} test cases in ${snaps[snaps.length - 1].parsed.boards.length} dashboard(s)` }); continue; }
         if (ATS.kpi && ATS.kpi.detect(wb)) kind = "kpi";
         else if (ATS.poap && ATS.poap.detect && ATS.poap.detect(wb)) kind = "poap";
         else if (ATS.raid && ATS.raid.detect(wb)) kind = "raid";
@@ -412,8 +408,9 @@
       }
     }
     // ignore empty blank templates when a real workbook of the same kind exists anywhere
+    if (snaps.length) { snaps.sort((a, b) => (b.f.lastModified || 0) - (a.f.lastModified || 0)); ATS.tests.adoptSnapshot(snaps[0].parsed); }   // the newest snapshot file wins
     const groups = ATS.groupPortfolios(items);
-    if (!groups.length) return { ok: false, report };
+    if (!groups.length) return snaps.length ? { ok: true, report, unused: [], portfolios: [], tests: true } : { ok: false, report };
     let list = groups;
     if (opts.merge && ATS.store.order.length && ATS.store.meta.source !== "sample") { // (demo data is never merged with real files)
       // "choose files": merge into what is already loaded (replace same-named portfolios, keep the rest)

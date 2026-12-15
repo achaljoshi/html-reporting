@@ -4,7 +4,7 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, esc = ATS.dom.esc;
+  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const U = (ATS.ui = {});
 
   U.C = { teal: "#0ea5a0", navy: "#1b2a4a", indigo: "#6366f1", amber: "#f5a524", red: "#ef4444", green: "#22c55e", slate: "#94a3b8", sky: "#38bdf8", violet: "#8b5cf6", grid: "#eef1f6" };
@@ -12,20 +12,31 @@
 
   U.ragBadge = function (res, label) {
     const ov = res.ragOverridden ? `<span class="ov" title="Computed from data: ${esc(res.autoRag)}">overridden</span>` : "";
-    return `<div class="sx-rag-badge"><div class="big" style="background:${R.color(res.rag)}">${U.ragLetter(res.rag)}</div><small>${esc(label || (res.rag === "Grey" ? "N/A" : res.rag))}</small>${ov}</div>`;
+    return `<div class="sx-rag-badge"><div class="big" style="background:${R.color(res.rag)}">${U.ragLetter(res.rag)}</div><small>${ml(label || (res.rag === "Grey" ? "N/A" : res.rag))}</small>${ov}</div>`;
   };
 
   U.deltaChip = function (res, label) {
     const d = K.delta(res);
     if (!d) return "";
     const cls = d.good == null ? "neu" : d.good ? "good" : "bad";
-    return `<span class="sx-delta ${cls}" title="vs ${esc(res.prev ? "previous period" : "")}">${esc(d.text)}${label ? " " + esc(label) : ""}</span>`;
+    return `<span class="sx-delta ${cls}" title="vs ${esc(res.prev ? "previous period" : "")}">${ml(d.text)}${label ? " " + ml(label) : ""}</span>`;
   };
 
   // attachment chip for a record (pictures / Outlook emails placed on its row in Excel); "" when it has none
   U.att = (rec, label) => (ATS.att && ATS.att.chipFor ? ATS.att.chipFor(rec, label) : "");
 
-  U.list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="sx-empty-note">Nothing to report.</div>`);
+  U.ml = ATS.dom.ml;
+  U.list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${U.ml(x)}</li>`).join("")}</ul>` : `<div class="sx-empty-note">Nothing to report.</div>`);
+
+  // The Updates section: points typed on the workbook's Updates sheet for this KPI and period (always on Test Execution Progress)
+  U.updates = function (res) {
+    const ups = res.updates || [];
+    if (!ups.length && res.key !== "execution") return "";
+    const body = ups.length
+      ? `<ul class="up-list">${ups.map((u) => `<li>${U.ml(u.text)}<span class="up-meta">${u.owner ? ml(u.owner) + " · " : ""}W/E ${D.fmt(u.weekEnding, false)}</span></li>`).join("")}</ul>`
+      : `<div class="sx-empty-note">No updates for this period. Add rows to the <b>Updates</b> sheet of your workbook: Week Ending, KPI = ${ml(res.name)}, Update.</div>`;
+    return `<div class="sx-panel up"><h5>Updates <span class="tag excel" title="Typed on the Updates sheet of your workbook">From Excel</span><span class="up-n">${ups.length ? ups.length + (ups.length === 1 ? " point" : " points") : ""}</span></h5>${body}</div>`;
+  };
 
   U.narrative = function (res) {
     const t = (k) => (res.src && res.src[k] === "excel" ? `<span class="tag excel" title="Written in the Commentary sheet of your workbook">From Excel</span>` : `<span class="tag" title="Drafted automatically from the numbers — add a row in the Commentary sheet to override">Auto-drafted</span>`);
@@ -33,7 +44,7 @@
       <div class="sx-panel hi"><h5>Key Highlights ${t("highlights")}${U.att(res.manual, "Commentary — " + res.name)}${res.snapAtt ? ATS.att.chip(res.snapAtt, "Weekly snapshot") : ""}</h5>${U.list(res.highlights)}</div>
       <div class="sx-panel co"><h5>Area of Concern ${t("concern")}</h5>${U.list(res.concern)}</div>
       <div class="sx-panel ac"><h5>Actions Underway ${t("actions")}</h5>${U.list(res.actions)}</div>
-      <div class="sx-panel ex"><h5>Executive Commentary ${t("exec")}</h5><p>${esc(res.exec || "—")}</p></div>`;
+      <div class="sx-panel ex"><h5>Executive Commentary ${t("exec")}</h5><p>${ml(res.exec || "—")}</p></div>${U.updates(res)}`;
   };
 
   // generic slide wrapper
@@ -42,7 +53,7 @@
     return `
       <article class="sx-slide" id="${id}">
         <header class="sx-slide-head">
-          <div><div class="sx-slide-eyebrow">${esc(o.eyebrow || "")}</div><h3>${esc(o.title)}</h3>${o.sub ? `<div class="sx-slide-sub">${o.sub}</div>` : ""}</div>
+          <div><div class="sx-slide-eyebrow">${ml(o.eyebrow || "")}</div><h3>${ml(o.title)}</h3>${o.sub ? `<div class="sx-slide-sub">${o.sub}</div>` : ""}</div>
           ${o.badge || ""}
         </header>
         <div class="${o.single ? "" : "sx-body"}">${o.single ? o.left : `<div class="sx-left">${o.left}</div><div class="sx-right">${o.right || ""}</div>`}</div>
@@ -67,8 +78,8 @@
     });
   };
 
-  U.stat = (value, label, extra) => `<div class="sx-stat"><b>${value}</b><span>${esc(label)}</span>${extra || ""}</div>`;
-  U.chartBox = (id, h, title, sub) => `<div>${title ? `<div class="sx-ctitle">${esc(title)}${sub ? ` <span class="sx-csub">· ${esc(sub)}</span>` : ""}</div>` : ""}<div class="sx-chartbox" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
+  U.stat = (value, label, extra) => `<div class="sx-stat"><b>${value}</b><span>${ml(label)}</span>${extra || ""}</div>`;
+  U.chartBox = (id, h, title, sub) => `<div>${title ? `<div class="sx-ctitle">${ml(title)}${sub ? ` <span class="sx-csub">· ${ml(sub)}</span>` : ""}</div>` : ""}<div class="sx-chartbox" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
 
   U.sparkline = function (vals, color, w, h) {
     w = w || 96; h = h || 28;
@@ -95,16 +106,16 @@
     return `
       <button class="sx-tile" data-kpi="${res.key}">
         <span class="glow" style="background:${R.color(res.rag)}"></span>
-        <div class="t-top"><div class="t-name">${esc(res.name)}</div>${R.chip(res.rag)}</div>
-        <div class="t-val">${esc(val)}</div>
-        <div class="t-pos">${esc(res.position)}</div>
-        <div class="t-foot"><span class="cad">${esc(res.cadence)}</span>${withSpark ? U.sparkline(withSpark.vals, R.color(res.rag)) : d}</div>
+        <div class="t-top"><div class="t-name">${ml(res.name)}</div>${R.chip(res.rag)}</div>
+        <div class="t-val">${ml(val)}</div>
+        <div class="t-pos">${ml(res.position)}</div>
+        <div class="t-foot"><span class="cad">${ml(res.cadence)}</span>${withSpark ? U.sparkline(withSpark.vals, R.color(res.rag)) : d}</div>
       </button>`;
   };
 
   U.table = function (heads, rows, opts) {
     opts = opts || {};
-    return `<div class="table-wrap"><table class="data-table"><thead><tr>${heads.map((h) => `<th style="cursor:default">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td class="${opts.wrap ? "sx-wrap" : ""}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" style="text-align:center;color:var(--sub);padding:18px">No data</td></tr>`}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="data-table"><thead><tr>${heads.map((h) => `<th style="cursor:default">${ml(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td class="${opts.wrap ? "sx-wrap" : ""}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" style="text-align:center;color:var(--sub);padding:18px">No data</td></tr>`}</tbody></table></div>`;
   };
 
   // common chart option fragments
@@ -113,5 +124,5 @@
   U.shortWeek = (we) => D.fmt(we, false);
 
   // simple tab-nav for pages
-  U.noData = (what) => `<div class="empty-state" style="padding:50px 20px"><h2>${esc(what || "No data")}</h2><p>Nothing to show for this period yet. Add the rows in the Excel workbook and refresh.</p></div>`;
+  U.noData = (what) => `<div class="empty-state" style="padding:50px 20px"><h2>${ml(what || "No data")}</h2><p>Nothing to show for this period yet. Add the rows in the Excel workbook and refresh.</p></div>`;
 })();
