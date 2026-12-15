@@ -150,3 +150,15 @@ test('the Weekly Report feed comes from the dashboard you choose (the first by d
   assert.equal(T.feedBoard().cases.length, 2, 'an unknown choice falls back to the first');
   reset();
 });
+
+test('health map colouring: by both targets, by pass rate only, by execution only', () => {
+  const mk = (b, n) => Array.from({ length: n }, () => ({ bucket: b, automation: 'manual' }));
+  const tg = { pass: 85, exec: 80 }, n = T.count([...mk('passed', 6), ...mk('ready', 14)]);      // 100% pass, 30% run
+  assert.equal(T.tileLevel(n, tg, 'target'), 'early', 'passing but barely run is not shown as failing');
+  assert.equal(T.tileLevel(n, tg, 'pass'), 'ok');
+  assert.equal(T.tileLevel(n, tg, 'run'), 'far');
+  const bad = T.count([...mk('passed', 2), ...mk('failed', 8)]);
+  assert.deepEqual(['target', 'pass', 'run'].map((m) => T.tileLevel(bad, tg, m)), ['far', 'far', 'ok']);
+  assert.equal(T.tileLevel(T.count(mk('ready', 5)), tg, 'pass'), 'none');
+  assert.equal(T.tileLevel(T.count([]), tg, 'target'), 'none');
+});

@@ -119,6 +119,15 @@
     const e = crit(c.execPct, tg.exec), p = crit(c.passRate, tg.pass);
     return { level: RANK[e] >= RANK[p] ? e : p, exec: e, pass: p };
   };
+  // colour of a health-map tile. mode "target": both targets (passing but not yet fully run is its own "early" state);
+  // "pass": pass rate only; "run": execution only
+  T.tileLevel = function (n, tg, mode) {
+    if (!n.planned) return "none";
+    if (mode === "run") return crit(n.execPct, tg.exec);
+    if (mode === "pass") return n.executed ? crit(n.passRate, tg.pass) : "none";
+    const h = T.health(n, tg);
+    return h.level !== "none" && h.pass === "ok" && h.exec !== "ok" ? "early" : h.level;
+  };
   // overall verdict + the reasons, and the topics that need attention (worst first)
   T.readiness = function (cases, tg) {
     tg = tg || { pass: 85, exec: 80 };

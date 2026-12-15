@@ -211,6 +211,10 @@ test('Overview leads with a verdict, the topics that need attention and a clicka
   await expect(page.locator('.tm-hero .tm-lvpill')).toContainText(lvl);
   expect(await page.locator('.tm-att').count()).toBeGreaterThan(0);
   expect(await page.locator('.tm-tile2').count()).toBeGreaterThan(5);
+  await page.locator('[data-mapby="pass"]').click();                               // colour by pass rate only: the legend changes with it
+  await expect(page.locator('.tm-legend')).toContainText('Nothing executed');
+  await page.locator('[data-mapby="target"]').click();
+  await expect(page.locator('.tm-legend')).toContainText('Passing, not fully run yet');
   await page.locator('.tm-att').first().click();                                    // needs-attention card drills into its topic
   await expect(page.locator('#tm-drill .tm-chip').first()).toBeVisible();
   // lowering the targets changes the verdict

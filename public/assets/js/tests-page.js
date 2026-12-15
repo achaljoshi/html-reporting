@@ -8,7 +8,7 @@
   const T = ATS.tests, S = ATS.settings, D = ATS.dash, U = ATS.ui, esc = ATS.dom.esc, $ = ATS.dom.$;
   const PALETTE = ["#6366f1", "#0ea5a0", "#f5a524", "#8b5cf6", "#38bdf8", "#ef4444", "#22c55e", "#ec4899", "#94a3b8", "#14b8a6", "#f97316", "#0ea5e9"];
   const TABS = [["overview", "Overview"], ["execution", "Execution"], ["automation", "Automation"], ["cases", "Test cases"], ["docs", "Documentation"]];
-  const V = { tab: "overview", pf: "All", f: {}, sort: { k: "key", dir: 1 }, busy: false, progress: "", err: null, charts: [], edit: null, isNew: false, hints: [], hintMsg: "" };
+  const V = { tab: "overview", pf: "All", f: {}, sort: { k: "key", dir: 1 }, busy: false, progress: "", err: null, charts: [], mapBy: "target", edit: null, isNew: false, hints: [], hintMsg: "" };
   let rootEl = null;
 
   const pct = (x) => (x == null ? "—" : Math.round(x * 100) + "%");
@@ -233,16 +233,18 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     const att = R.attention.slice(0, 4).map((t) => `<button class="tm-att lv-${t.h.level}" data-filter='${esc(JSON.stringify({ topic: t.name }))}'><div class="tm-att-h"><b>${esc(t.name)}</b><span class="tm-lvpill lv-${t.h.level}">${LV[t.h.level][1]} ${t.h.level === "far" ? "Off track" : "At risk"}</span></div>
       <div class="tm-att-n">${t.n.failed} failed · ${t.n.blocked} blocked</div><div class="tm-bar"><i style="width:${Math.round((t.n.execPct || 0) * 100)}%"></i></div><div class="tm-att-s">${pct(t.n.execPct)} executed · ${pct(t.n.passRate)} pass rate</div></button>`).join("");
     const topics = R.topics.slice().sort((a, b) => b.tests - a.tests), shown = topics.slice(0, 36);
-    const map = shown.map((t) => `<button class="tm-tile2 lv-${t.h.level}" style="flex:${t.tests} 1 ${Math.max(96, Math.min(240, t.tests * 6))}px" data-filter='${esc(JSON.stringify({ topic: t.name }))}' title="${esc(t.name)}: ${t.tests} tests"><b>${esc(t.name)}</b><span>${t.tests} tests · ${t.h.level === "none" ? "not started" : pct(t.n.execPct) + " run · " + pct(t.n.passRate) + " pass"}</span></button>`).join("");
+    shown.forEach((t) => { t.lv = T.tileLevel(t.n, tg, V.mapBy); });
+    const map = shown.map((t) => `<button class="tm-tile2 lv-${t.lv}" style="flex:${t.tests} 1 ${Math.max(96, Math.min(240, t.tests * 6))}px" data-filter='${esc(JSON.stringify({ topic: t.name }))}' title="${esc(t.name)}: ${t.tests} tests"><b>${esc(t.name)}</b><span>${t.tests} tests · ${t.n.executed === 0 ? "not started" : pct(t.n.execPct) + " run · " + pct(t.n.passRate) + " pass"}</span></button>`).join("");
     return `<div class="card tm-hero lv-${R.level}"><div class="tm-hring"><svg viewBox="0 0 120 120" width="132" height="132" role="img" aria-label="${pct(R.score)} of planned tests have passed"><circle cx="60" cy="60" r="52" fill="none" stroke="#eef1f6" stroke-width="12"/><circle cx="60" cy="60" r="52" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${((R.score || 0) * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 60 60)"/></svg><div><b>${pct(R.score)}</b><small>passed of planned</small></div></div>
       <div class="tm-hmain"><div class="tm-verdict"><span class="tm-lvpill lv-${R.level}">${LV[R.level][1]} ${esc(R.label)}</span><h3>${esc(headline)}</h3></div><ul class="tm-reasons">${reasons}</ul>
         <div class="tm-targets">Targets for <b>${esc(d.name)}</b>: executed ≥ ${tg.exec}%, pass rate ≥ ${tg.pass}%. <a href="#" data-act="editboard">Change</a></div></div></div>
       ${tiles(c)}
       <div class="sx-ctitle tm-sec">Needs attention <span class="sx-csub">· worst topics first, click one to see its tests</span></div>
       ${att ? `<div class="tm-attgrid">${att}</div>` : `<div class="tm-okbox">${c.planned ? "Nothing needs attention: every topic with executed tests meets the targets." : "No tests to assess yet."}</div>`}
-      <div class="sx-ctitle tm-sec">Health map <span class="sx-csub">· tile size = number of tests, colour = how close the topic is to the targets</span></div>
+      <div class="sx-ctitle tm-sec">Health map <span class="sx-csub">· tile size = number of tests</span></div>
+      <div class="tm-mapby" role="group" aria-label="Colour the health map by">Colour by ${[["target", "Both targets"], ["pass", "Pass rate only"], ["run", "Execution only"]].map(([id, l]) => `<button type="button" class="${V.mapBy === id ? "on" : ""}" data-mapby="${id}">${l}</button>`).join("")}</div>
       <div class="tm-map">${map || '<div class="sx-empty-note">No topics.</div>'}</div>${topics.length > shown.length ? `<p class="st-note">Showing the ${shown.length} biggest of ${topics.length} topics. The Execution tab lists all of them.</p>` : ""}
-      <div class="tm-legend"><span class="lv-ok"><i></i>On target</span><span class="lv-near"><i></i>Within 15 points</span><span class="lv-far"><i></i>Off target</span><span class="lv-none"><i></i>Not started</span></div>
+      <div class="tm-legend"><span class="lv-ok"><i></i>On target</span><span class="lv-near"><i></i>Within 15 points</span><span class="lv-far"><i></i>Off target</span>${V.mapBy === "target" ? '<span class="lv-early"><i></i>Passing, not fully run yet</span>' : ""}<span class="lv-none"><i></i>${V.mapBy === "pass" ? "Nothing executed" : "Not started"}</span></div>
       <div class="tm-grid">${chartCard("tm-c-status", 280, "Status", "click a slice")}${chartCard("tm-c-trend", 280, "Trend", "each pull is a point")}</div>`;
   }
 
@@ -400,6 +402,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     const ex = $("#tm-errx"); if (ex) ex.onclick = () => { V.err = null; render(); };
     on("[data-tab]", (b) => (b.onclick = () => { V.tab = b.dataset.tab; if (V.tab !== "cases") { /* keep filters across tabs */ } render(); }));
     on("[data-filter]", (b) => (b.onclick = () => { try { setFilter(JSON.parse(b.dataset.filter)); } catch (e) { /* ignore */ } }));
+    on("[data-mapby]", (b) => (b.onclick = () => { V.mapBy = b.dataset.mapby; render(); }));
     on("[data-board]", (b) => (b.onclick = () => switchBoard(b.dataset.board)));
     on("[data-act]", (b) => (b.onclick = (ev) => { if (b.tagName === "A") ev.preventDefault(); return ACT[b.dataset.act] ? ACT[b.dataset.act]() : null; }));
     on("[data-sort]", (th) => (th.onclick = () => { const k = th.dataset.sort; V.sort = { k, dir: V.sort.k === k ? -V.sort.dir : 1 }; rerender(); }));
