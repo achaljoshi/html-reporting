@@ -149,7 +149,10 @@
       const list = periodList(data);
       if (!list.length) { root.innerHTML = ATS.emptyCard(cfg.eyebrow); ATS.wireEmptyCard(root); return; }
       if (!state.key || !list.includes(state.key)) state.key = K.defaultKey(list, cfg.kind, [data.snapshots]);
-      const period = periodOf(state.key);
+      // the ticked weeks/months (state.keys); state.key is always the latest of them. Someone else setting state.key (e.g. the programme page) resets the selection.
+      state.keys = (state.keys || []).filter((k) => list.includes(k));
+      if (!state.keys.length || state.keys[state.keys.length - 1] !== state.key) state.keys = [state.key];
+      const period = K.combinePeriod(cfg.kind, state.keys);
       const all = K.computeAll(data, period, { raid: store.raid });
       const env = { data, raid: store.raid, poap: store.poap, period, all, prefix: cfg.id + "-", state, store,
         rerender: () => sec.render(), open: (page) => sec.go(page) };
@@ -158,15 +161,24 @@
       if (!state.page || !pages.some((p) => p.id === state.page)) state.page = pages[0].id;
 
       // head
-      const idx = list.indexOf(state.key);
+      const idx = list.indexOf(state.key), pos = state.keys.map((k) => list.indexOf(k));
+      const canPrev = Math.min.apply(null, pos) > 0, canNext = Math.max.apply(null, pos) < list.length - 1;
+      const noun = cfg.kind === "month" ? "month" : "week", plural = noun + "s";
+      const summary = state.keys.length === 1 ? labelOf(state.key) : `${state.keys.length} ${plural} selected`;
       root.innerHTML = `
         <div class="sx-head">
-          <div><div class="sx-eyebrow">${ml(cfg.eyebrow)}</div><h2>${ml(cfg.kind === "month" ? D.fmtMonth(state.key) : "Week ending " + D.fmt(state.key))}</h2>
-            <div class="sx-sub">${ml(data.config.programName)}${data.config.project ? " · " + ml(data.config.project) : ""} · ${ml(cfg.tagline)}</div></div>
+          <div><div class="sx-eyebrow">${ml(cfg.eyebrow)}</div><h2>${ml(period.label)}</h2>
+            <div class="sx-sub">${ml(data.config.programName)}${data.config.project ? " · " + ml(data.config.project) : ""} · ${ml(cfg.tagline)}${period.multi ? ` · combined data${period.gaps ? ` (includes ${period.gaps} ${period.gaps === 1 ? noun : plural} between your picks)` : ""}` : ""}</div></div>
           <div class="sx-controls">
-            <button class="btn btn-outline btn-sm" id="${env.prefix}prev" ${idx <= 0 ? "disabled" : ""} title="Previous">‹</button>
-            <select id="${env.prefix}period">${list.slice().reverse().map((k) => `<option value="${k}" ${k === state.key ? "selected" : ""}>${esc(labelOf(k))}</option>`).join("")}</select>
-            <button class="btn btn-outline btn-sm" id="${env.prefix}next" ${idx >= list.length - 1 ? "disabled" : ""} title="Next">›</button>
+            <button class="btn btn-outline btn-sm" id="${env.prefix}prev" ${canPrev ? "" : "disabled"} title="Previous">‹</button>
+            <div class="ms" id="${env.prefix}ms">
+              <button type="button" class="ms-btn" id="${env.prefix}period" aria-haspopup="true" aria-expanded="${state.msOpen ? "true" : "false"}" title="Tick one or more ${plural}: the page then shows them combined">${esc(summary)}<span aria-hidden="true">▾</span></button>
+              <div class="ms-pop" ${state.msOpen ? "" : "hidden"} role="group" aria-label="Choose ${plural}">
+                <div class="ms-quick"><button type="button" data-q="latest">Latest</button><button type="button" data-q="last3">Last 3</button><button type="button" data-q="last4">Last 4</button><button type="button" data-q="all">All</button></div>
+                <div class="ms-list">${list.slice().reverse().map((k) => `<label class="ms-row"><input type="checkbox" value="${esc(k)}" ${state.keys.includes(k) ? "checked" : ""}> <span>${esc(labelOf(k))}</span></label>`).join("")}</div>
+              </div>
+            </div>
+            <button class="btn btn-outline btn-sm" id="${env.prefix}next" ${canNext ? "" : "disabled"} title="Next">›</button>
             <button class="btn btn-primary btn-sm" id="${env.prefix}pptx" title="Build a PowerPoint from this data — no screenshots needed">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg> Export PowerPoint</button>
           </div>
@@ -185,9 +197,24 @@
       rail.querySelectorAll("button").forEach((b) => (b.onclick = () => sec.go(b.dataset.page)));
 
       // controls
-      root.querySelector("#" + env.prefix + "period").onchange = (e) => { state.key = e.target.value; sec.render(); };
-      root.querySelector("#" + env.prefix + "prev").onclick = () => { state.key = list[idx - 1]; sec.render(); };
-      root.querySelector("#" + env.prefix + "next").onclick = () => { state.key = list[idx + 1]; sec.render(); };
+      const setKeys = (ks) => { ks = Array.from(new Set(ks)).sort(); if (!ks.length) return; state.keys = ks; state.key = ks[ks.length - 1]; sec.render(); };
+      const ms = root.querySelector("#" + env.prefix + "ms"), pop = ms.querySelector(".ms-pop"), btn = ms.querySelector(".ms-btn"), listEl = ms.querySelector(".ms-list");
+      if (state.msOpen && state.msScroll) listEl.scrollTop = state.msScroll;
+      const toggle = (open) => { state.msOpen = open; pop.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); };
+      btn.onclick = (e) => { e.stopPropagation(); toggle(pop.hidden); };
+      pop.onclick = (e) => e.stopPropagation();
+      listEl.onscroll = () => { state.msScroll = listEl.scrollTop; };
+      ms.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.onchange = () => {
+        const on = Array.from(ms.querySelectorAll('input[type="checkbox"]:checked')).map((x) => x.value);
+        if (!on.length) { cb.checked = true; ATS.toast("Keep at least one " + noun + " ticked"); return; }      // never an empty selection
+        setKeys(on);
+      }));
+      ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => setKeys(b.dataset.q === "all" ? list : b.dataset.q === "latest" ? list.slice(-1) : list.slice(-(b.dataset.q === "last3" ? 3 : 4)))));
+      if (!sec._outside) { sec._outside = true; document.addEventListener("click", () => { if (state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; const b = root.querySelector(".ms-btn"); if (b) b.setAttribute("aria-expanded", "false"); } } }); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; } } }); }
+      // previous / next move the whole selection one step (a single pick moves by one)
+      const shift = (dir) => { const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); } };
+      root.querySelector("#" + env.prefix + "prev").onclick = () => shift(-1);
+      root.querySelector("#" + env.prefix + "next").onclick = () => shift(1);
       root.querySelector("#" + env.prefix + "pptx").onclick = () => (ATS.exportPptx ? ATS.exportPptx(cfg.kind, env, pages) : ATS.toast("PowerPoint export not available", "err"));
 
       // stage

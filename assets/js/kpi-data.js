@@ -226,6 +226,11 @@
       }))
       .filter((c) => c.weekEnding && c.kpi);
 
+    // Updates: your own points per KPI per week (optional sheet, older workbooks do not have it)
+    const updates = X.table(wb, "Updates", ["Week Ending", "KPI", "Update"])
+      .map((r) => ({ row: r._row, weekEnding: D.toIso(X.field(r, "weekending")), kpi: N.str(X.field(r, "kpi")), text: N.str(X.field(r, "update")), owner: N.str(X.field(r, "owner")) }))
+      .filter((r) => r.weekEnding && r.text);
+
     const resourcing = X.table(wb, "Resourcing", ["Role", "Name", "Organisation", "Allocation"])
       .map((r) => ({
         row: r._row, role: N.str(X.field(r, "role")), name: N.str(X.field(r, "name")), org: N.str(X.field(r, "organisation")),
@@ -249,7 +254,7 @@
 
     return {
       kind: "kpi", config: { portfolio: cfg.portfolio, programme: cfg.programme, programName: cfg.programName, project: cfg.project, tsrRef: cfg.tsrRef, ptm: cfg.ptm, tm: cfg.tm, startDate: cfg.startDate, endDate: cfg.endDate, budget: cfg.budget, goLive: cfg.goLive, mode: cfg.mode },
-      th: cfg.th, warnings, snapshots, topicProgress, defects, tsrs, milestones, readiness, commentary, resourcing, demand, lessons, holidays,
+      th: cfg.th, warnings, snapshots, topicProgress, defects, tsrs, milestones, readiness, commentary, updates, resourcing, demand, lessons, holidays,
     };
   };
 
@@ -266,7 +271,34 @@
   };
   K.weekPeriod = (we) => ({ type: "week", key: we, start: D.add(we, -6), end: we, label: "Week ending " + D.fmt(we), short: "W/E " + D.fmt(we, false) });
   K.monthPeriod = (key) => ({ type: "month", key, start: D.monthStart(key), end: D.monthEnd(key), label: D.fmtMonth(key), short: D.fmtMonth(key, false) });
-  K.prevPeriod = (p) => (p.type === "week" ? K.weekPeriod(D.add(p.key, -7)) : K.monthPeriod(D.prevMonthKey(p.key)));
+  // Several weeks or months ticked together: one period spanning from the first start to the last end. Flow measures add up over
+  // it, cumulative ones are read at its end. (Weeks you did not tick that sit between two ticked ones are inside the span.)
+  const monthsBetween = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  K.combinePeriod = function (type, keys) {
+    keys = Array.from(new Set(keys)).sort();
+    const one = (k) => (type === "week" ? K.weekPeriod(k) : K.monthPeriod(k));
+    if (keys.length <= 1) return one(keys[0]);
+    const first = one(keys[0]), last = one(keys[keys.length - 1]);
+    const units = type === "week" ? Math.round((D.diff(first.start, last.end) + 1) / 7) : monthsBetween(keys[0], keys[keys.length - 1]) + 1;
+    const gaps = units - keys.length, n = keys.length;
+    const list = (f) => keys.map(f).join(", ");
+    const label = type === "week"
+      ? (n <= 3 ? "Weeks ending " + list((k) => D.fmt(k, false)) + " " + last.end.slice(0, 4) : `${n} weeks: ${D.fmt(first.end, false)} to ${D.fmt(last.end)}`)
+      : (n <= 3 ? keys.map((k) => D.fmtMonth(k, false)).join(" + ") : `${n} months: ${D.fmtMonth(keys[0], false)} to ${D.fmtMonth(keys[n - 1], false)}`);
+    const short = type === "week" ? `${n} weeks to ${D.fmt(last.end, false)}` : `${n} months to ${D.fmtMonth(keys[n - 1], false)}`;
+    return { type, key: keys[n - 1], keys, multi: true, units, gaps, start: first.start, end: last.end, label, short };
+  };
+  K.prevPeriod = function (p) {
+    if (p.multi) {
+      const u = p.units, ks = [];
+      if (p.type === "week") for (let i = u; i >= 1; i--) ks.push(D.add(p.keys[0], -7 * i));
+      else { let k = p.keys[0]; for (let i = 0; i < u; i++) { k = D.prevMonthKey(k); ks.unshift(k); } }
+      return K.combinePeriod(p.type, ks);
+    }
+    return p.type === "week" ? K.weekPeriod(D.add(p.key, -7)) : K.monthPeriod(D.prevMonthKey(p.key));
+  };
+  // "this week" / "this month" in a sentence; "this selection" when several are combined
+  K.noun = (p) => (p.multi ? "selection" : p.type);
 
   function holSet(data) { return data._hols || (data._hols = new Set(data.holidays)); }
   function snapAt(data, end) { let s = null; for (const x of data.snapshots) { if (x.weekEnding <= end) s = x; else break; } return s; }
@@ -363,7 +395,7 @@
     r.detail = { byPri, totRaised, totRej, rejPct, ft, fp, dde, open: openD, sev, rejRag: rejRag(rejPct),
       raisedByWeek, cumulTotal: valid.length, perPeriod: inPer.length };
     const breakdown = K.PRIORITIES.map((pri, i) => ({ pri, n: byPri[i].cumul })).filter((x) => x.n).map((x) => `${x.n} ${x.pri.split(" ")[1]}`).join(", ");
-    r.highlights.push(`${plural(ft, "defect")} identified during ${phases} to date (${breakdown || "none"}); ${plural(inPer.length, "defect")} raised in ${p.type === "week" ? "the week" : "the month"}.`);
+    r.highlights.push(`${plural(ft, "defect")} identified during ${phases} to date (${breakdown || "none"}); ${plural(inPer.length, "defect")} raised in ${p.multi ? "the selected " + p.type + "s" : p.type === "week" ? "the week" : "the month"}.`);
     r.highlights.push(`${totRej} rejected after investigation (${pct1S(rejPct)} rejection rate)${fp ? "" : "; no defects have escaped to production"}.`);
     const openP1 = openD.filter((d) => d.priority === "P1 High");
     if (openD.length) r.concern.push(`${plural(openD.length, "defect")} remain open${openP1.length ? ` (${openP1.length} High priority)` : ""}, blocking ${N.int(openD.reduce((a, d) => a + d.blocked, 0))} test cases: ${openD.slice(0, 4).map((d) => d.id).join(", ")}.`);
@@ -497,14 +529,14 @@
     const th = data.th, r = base("environment", p);
     const days = snaps.reduce((a, s) => a + (s.testDays || 0), 0), down = snaps.reduce((a, s) => a + (s.downtime || 0), 0);
     const req = days * th.hoursPerTestDay, avail = req > 0 ? 1 - down / req : null;
-    const g = p.type === "week" ? th.dtWGreen : th.dtMGreen, a = p.type === "week" ? th.dtWAmber : th.dtMAmber;
+    const u = p.units || 1, g = (p.type === "week" ? th.dtWGreen : th.dtMGreen) * u, a = (p.type === "week" ? th.dtWAmber : th.dtMAmber) * u;
     r.autoRag = r.rag = down <= g ? "Green" : down <= a ? "Amber" : "Red";
     r.position = `${pct1S(avail)}`;
     r.metric = { value: avail, text: pct1S(avail), label: "Availability", better: "up", fmt: "pct1" };
     const series = data.snapshots.filter((x) => x.weekEnding <= p.end && x.testDays != null).map((x) => ({ we: x.weekEnding, down: x.downtime || 0, avail: x.testDays > 0 ? 1 - (x.downtime || 0) / (x.testDays * th.hoursPerTestDay) : null }));
     r.detail = { days, down, req, avail, greenAt: g, amberAt: a, series, weeks: snaps };
     r.highlights.push(`${N.round1(down)} hours of test environment downtime across ${days} planned test days (${N.round1(req)} required hours) — ${pct1S(avail)} availability.`);
-    r.highlights.push(`Downtime thresholds for the ${p.type}: Green ≤ ${g}h, Amber ≤ ${a}h.`);
+    r.highlights.push(`Downtime thresholds for the ${p.multi ? p.units + " " + p.type + "s" : p.type}: Green ≤ ${g}h, Amber ≤ ${a}h.`);
     if (r.rag !== "Green") r.concern.push(`Downtime of ${N.round1(down)}h exceeds the ${g}h Green threshold.`);
     r.exec = `Test environment availability was ${pct1S(avail)}, with ${N.round1(down)}h of downtime — ${r.rag === "Green" ? "within" : "outside"} the agreed tolerance and ${r.rag === "Green" ? "supporting delivery of planned testing" : "putting test execution at risk"}.`;
     return r;
@@ -683,15 +715,29 @@
   }
   K.manualFor = manualFor;
 
+  // every Commentary row of this KPI inside the period, oldest first (several weeks ticked = several rows)
+  function manualRows(data, kpiName, p) {
+    const key = N.norm(kpiName);
+    return data.commentary.filter((c) => N.norm(c.kpi) === key && c.weekEnding >= p.start && c.weekEnding <= p.end).sort((a, b) => (a.weekEnding < b.weekEnding ? -1 : a.weekEnding > b.weekEnding ? 1 : a.row - b.row));
+  }
+  // the points typed on the Updates sheet for this KPI in the period, oldest first
+  K.updatesFor = function (data, kpiName, p) {
+    const key = N.norm(kpiName);
+    return (data.updates || []).filter((u) => N.norm(u.kpi) === key && u.weekEnding >= p.start && u.weekEnding <= p.end).sort((a, b) => (a.weekEnding < b.weekEnding ? -1 : a.weekEnding > b.weekEnding ? 1 : a.row - b.row));
+  };
+  const uniqLines = (rows, f) => { const seen = new Set(), out = []; rows.forEach((c) => lines(c[f]).forEach((l) => { if (!seen.has(l)) { seen.add(l); out.push(l); } })); return out; };
+
   function applyManual(res, data, p) {
     res.src = { highlights: "auto", concern: "auto", actions: "auto", exec: "auto" };
+    res.updates = K.updatesFor(data, res.name, p);
     const c = manualFor(data, res.name, p);
     if (!c) return res;
     res.manual = c;
-    if (c.highlights) { res.highlights = lines(c.highlights); res.src.highlights = "excel"; }
-    if (c.concern) { res.concern = lines(c.concern); res.src.concern = "excel"; }
-    if (c.actions) { res.actions = lines(c.actions); res.src.actions = "excel"; }
-    if (c.exec) { res.exec = c.exec; res.src.exec = "excel"; }
+    const all = p.multi ? manualRows(data, res.name, p) : [c];             // several weeks: every week's points, joined
+    if (all.some((x) => x.highlights)) { res.highlights = uniqLines(all, "highlights"); res.src.highlights = "excel"; }
+    if (all.some((x) => x.concern)) { res.concern = uniqLines(all, "concern"); res.src.concern = "excel"; }
+    if (all.some((x) => x.actions)) { res.actions = uniqLines(all, "actions"); res.src.actions = "excel"; }
+    if (c.exec) { res.exec = p.multi ? all.filter((x) => x.exec).map((x) => x.exec).join("\n\n") : c.exec; res.src.exec = "excel"; }
     if (c.ragOverride) { res.ragOverridden = res.rag !== c.ragOverride; res.rag = c.ragOverride; }
     if (c.positionOverride) { res.position = c.positionOverride; res.positionOverridden = true; }
     return res;

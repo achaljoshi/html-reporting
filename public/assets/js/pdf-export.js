@@ -71,7 +71,7 @@
     const pages = env0.pages, keep = env0.state.page;
     const who = ATS.store.current || (env0.data.config && env0.data.config.programName) || "";
     const title = kind === "month" ? "Monthly Council" : "Weekly Report";
-    const periodLabel = kind === "month" ? D.fmtMonth(env0.state.key) : "Week ending " + D.fmt(env0.state.key);
+    const periodLabel = env0.period.label;
     cover(doc, { title: who || "ATS Programme", sub: title, period: periodLabel, foot: stamp() });
     let first = false;
     Chart.defaults.animation = false;
@@ -89,7 +89,7 @@
       sec.go(keep);
     }
     footers(doc, `${who} · ${title} · ${periodLabel}  ·  ${stamp()}`);
-    const name = (kind === "month" ? "Monthly_Council_" : "Weekly_Report_") + (slug(who) ? slug(who) + "_" : "") + env0.state.key;
+    const name = (kind === "month" ? "Monthly_Council_" : "Weekly_Report_") + (slug(who) ? slug(who) + "_" : "") + env0.state.key + (env0.period.multi ? "_x" + env0.period.keys.length : "");
     doc.save(name + ".pdf");
     return name + ".pdf";
   }

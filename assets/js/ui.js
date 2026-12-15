@@ -28,13 +28,23 @@
   U.ml = ATS.dom.ml;
   U.list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${U.ml(x)}</li>`).join("")}</ul>` : `<div class="sx-empty-note">Nothing to report.</div>`);
 
+  // The Updates section: points typed on the workbook's Updates sheet for this KPI and period (always on Test Execution Progress)
+  U.updates = function (res) {
+    const ups = res.updates || [];
+    if (!ups.length && res.key !== "execution") return "";
+    const body = ups.length
+      ? `<ul class="up-list">${ups.map((u) => `<li>${U.ml(u.text)}<span class="up-meta">${u.owner ? ml(u.owner) + " · " : ""}W/E ${D.fmt(u.weekEnding, false)}</span></li>`).join("")}</ul>`
+      : `<div class="sx-empty-note">No updates for this period. Add rows to the <b>Updates</b> sheet of your workbook: Week Ending, KPI = ${ml(res.name)}, Update.</div>`;
+    return `<div class="sx-panel up"><h5>Updates <span class="tag excel" title="Typed on the Updates sheet of your workbook">From Excel</span><span class="up-n">${ups.length ? ups.length + (ups.length === 1 ? " point" : " points") : ""}</span></h5>${body}</div>`;
+  };
+
   U.narrative = function (res) {
     const t = (k) => (res.src && res.src[k] === "excel" ? `<span class="tag excel" title="Written in the Commentary sheet of your workbook">From Excel</span>` : `<span class="tag" title="Drafted automatically from the numbers — add a row in the Commentary sheet to override">Auto-drafted</span>`);
     return `
       <div class="sx-panel hi"><h5>Key Highlights ${t("highlights")}${U.att(res.manual, "Commentary — " + res.name)}${res.snapAtt ? ATS.att.chip(res.snapAtt, "Weekly snapshot") : ""}</h5>${U.list(res.highlights)}</div>
       <div class="sx-panel co"><h5>Area of Concern ${t("concern")}</h5>${U.list(res.concern)}</div>
       <div class="sx-panel ac"><h5>Actions Underway ${t("actions")}</h5>${U.list(res.actions)}</div>
-      <div class="sx-panel ex"><h5>Executive Commentary ${t("exec")}</h5><p>${ml(res.exec || "—")}</p></div>`;
+      <div class="sx-panel ex"><h5>Executive Commentary ${t("exec")}</h5><p>${ml(res.exec || "—")}</p></div>${U.updates(res)}`;
   };
 
   // generic slide wrapper

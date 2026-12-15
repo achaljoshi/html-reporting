@@ -269,7 +269,7 @@
   function titleSlide(deck, env, kind) {
     const s = deck.pptx.addSlide(); deck.layouts.push("title");
     s.addText(progName(env), { x: 0.68, y: 2.07, w: 12.22, h: 1.23, margin: 0, objectName: "TPL_TITLE", isTextBox: true });
-    s.addText((kind === "month" ? "Monthly Unified Quality Council" : "Weekly Delivery & Quality Report") + " - " + (kind === "month" ? D.fmtMonth(env.period.key) : "w/e " + D.fmt(env.period.key, false)), { x: 0.68, y: 3.38, w: 9.33, h: 0.9, margin: 0, objectName: "TPL_SUB", isTextBox: true });
+    s.addText((kind === "month" ? "Monthly Unified Quality Council" : "Weekly Delivery & Quality Report") + " - " + (env.period.multi ? env.period.label : kind === "month" ? D.fmtMonth(env.period.key) : "w/e " + D.fmt(env.period.key, false)), { x: 0.68, y: 3.38, w: 9.33, h: 0.9, margin: 0, objectName: "TPL_SUB", isTextBox: true });
     s.addText(D.fmt(env.period.end).toUpperCase() + (ATS.isSample() ? "  ·  SAMPLE DATA" : ""), { x: 0.68, y: 4.73, w: 8, h: 0.47, fontSize: 20, margin: 0, color: "0B0C0C", isTextBox: true });
   }
   function agendaSlide(deck, items) {
@@ -403,7 +403,7 @@
     try {
       ATS.toast("Building PowerPoint on the client template…");
       const blob = await ATS.buildDeckBlob(kind, env, pages);
-      const name = (kind === "month" ? "Monthly_Council_" : "Weekly_Report_") + (slug(ATS.store.current) ? slug(ATS.store.current) + "_" : "") + env.period.key + ".pptx";
+      const name = (kind === "month" ? "Monthly_Council_" : "Weekly_Report_") + (slug(ATS.store.current) ? slug(ATS.store.current) + "_" : "") + env.period.key + (env.period.multi ? "_x" + env.period.keys.length : "") + ".pptx";
       save(blob, name);
       ATS.toast("Saved " + name + " — template theme, editable charts", "ok");
     } catch (e) { console.error(e); ATS.toast("Export failed: " + e.message, "err"); }

@@ -53,8 +53,8 @@
     if (d.empty) return { left: U.noData("No defects raised yet"), draw() {} };
     const weeks = Object.keys(d.raisedByWeek).sort();
     const list = (res.detail.open || []).slice(0, 8);
-    const left = `<div class="sx-stats">${U.stat(d.ft, "Found in testing", U.deltaChip(res))}${U.stat(d.fp, "Escaped to prod")}${U.stat(d.dde == null ? "—" : N.pct(d.dde), "Detection effectiveness")}${U.stat(d.perPeriod, "Raised this " + ctx.period.type)}${U.stat(N.pct1(d.rejPct), "Rejection rate")}</div>
-      <div class="sx-grid2">${U.chartBox(p + "dd-a", 230, "Raised vs rejected", "by priority, this " + ctx.period.type)}${U.chartBox(p + "dd-b", 230, "Defects raised per week", "bars = new, line = cumulative")}</div>
+    const left = `<div class="sx-stats">${U.stat(d.ft, "Found in testing", U.deltaChip(res))}${U.stat(d.fp, "Escaped to prod")}${U.stat(d.dde == null ? "—" : N.pct(d.dde), "Detection effectiveness")}${U.stat(d.perPeriod, "Raised this " + K.noun(ctx.period))}${U.stat(N.pct1(d.rejPct), "Rejection rate")}</div>
+      <div class="sx-grid2">${U.chartBox(p + "dd-a", 230, "Raised vs rejected", "by priority, this " + K.noun(ctx.period))}${U.chartBox(p + "dd-b", 230, "Defects raised per week", "bars = new, line = cumulative")}</div>
       <div><div class="sx-ctitle">Open defects ${d.open.length ? "" : "— none"}</div>${d.open.length ? U.table(["ID", "Summary", "Priority", "Status", "Raised", "TCs blocked"], list.map((x) => [`<b>${ml(x.id)}</b>${U.att(x, "Defect " + x.id)}`, ml(x.summary), ml(x.priority), ml(x.status), D.fmt(x.raised, false), N.int(x.blocked)]), { wrap: true }) : ""}</div>`;
     return {
       left,
@@ -172,7 +172,7 @@
   P.tsr = function (res, ctx) {
     const d = res.detail, p = ctx.prefix;
     const items = d.items || [];
-    const left = `<div class="sx-stats">${U.stat(items.length, "TSRs in scope")}${U.stat(d.recvIn || 0, "Received this " + ctx.period.type)}${U.stat(d.over || 0, "Over " + d.sla + "-day limit")}${U.stat(d.avg == null ? "—" : d.avg.toFixed(1) + "d", "Avg working days")}</div>
+    const left = `<div class="sx-stats">${U.stat(items.length, "TSRs in scope")}${U.stat(d.recvIn || 0, "Received this " + K.noun(ctx.period))}${U.stat(d.over || 0, "Over " + d.sla + "-day limit")}${U.stat(d.avg == null ? "—" : d.avg.toFixed(1) + "d", "Avg working days")}</div>
       ${items.length ? U.chartBox(p + "tsr-a", 230, "Working days per TSR", "limit = " + d.sla + " days (hold days excluded)") : '<div class="sx-callout green">No TSRs required assessment in this period.</div>'}
       ${items.length ? U.table(["TSR", "Description", "Received", "Returned", "Hold", "Working days", "SLA"], items.map((x) => [`<b>${ml(x.t.ref)}</b>${U.att(x.t, "TSR " + x.t.ref)}`, ml(x.t.desc), D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), x.t.hold || 0, `<b>${x.wd}</b>`, x.over ? R.chip("Red", "Over") : R.chip("Green", "Within")]), { wrap: true }) : ""}`;
     return {
@@ -338,9 +338,9 @@
   P.execution = function (res, ctx) {
     const d = res.detail, p = ctx.prefix, t = d.total, pt = d.prevTotal;
     const dx = t.executed - pt.executed;
-    const left = `<div class="sx-stats">${U.stat(N.int(t.planned), "Planned")}${U.stat(N.int(t.executed), "Executed", `<span class="sx-delta ${dx > 0 ? "good" : "neu"}">+${N.int(dx)} this ${ctx.period.type}</span>`)}${U.stat(N.int(t.passed), "Passed")}${U.stat(N.int(t.failed), "Failed")}${U.stat(N.int(t.blocked), "Blocked")}${U.stat(N.pct(d.passRate), "Pass rate")}</div>
+    const left = `<div class="sx-stats">${U.stat(N.int(t.planned), "Planned")}${U.stat(N.int(t.executed), "Executed", `<span class="sx-delta ${dx > 0 ? "good" : "neu"}">+${N.int(dx)} this ${K.noun(ctx.period)}</span>`)}${U.stat(N.int(t.passed), "Passed")}${U.stat(N.int(t.failed), "Failed")}${U.stat(N.int(t.blocked), "Blocked")}${U.stat(N.pct(d.passRate), "Pass rate")}</div>
       <div class="sx-grid2">${U.chartBox(p + "ex-a", 250, "Execution burn-up", "cumulative vs planned")}${U.chartBox(p + "ex-b", 250, "Weekly throughput", "test cases executed per week")}</div>
-      ${U.table(["Topic", "Phase", "Planned", "Designed", "Passed", "Failed", "Blocked", "% executed"], d.rows.map((r) => [`<b>${ml(r.topic)}</b>${U.att(r, r.topic)}`, ml(r.phase), N.int(r.planned), N.pct(r.planned ? r.designed / r.planned : null), N.int(r.passed), N.int(r.failed), N.int(r.blocked), N.pct(r.planned ? (r.passed + r.failed) / r.planned : null)]), { wrap: true })}`;
+      ${U.table(["Topic", "Phase", "Planned", "Execution %", "Passed", "Failed", "Blocked"], d.rows.map((r) => [`<b>${ml(r.topic)}</b>${U.att(r, r.topic)}`, ml(r.phase), N.int(r.planned), N.pct(r.planned ? (r.passed + r.failed) / r.planned : null), N.int(r.passed), N.int(r.failed), N.int(r.blocked)]), { wrap: true })}`;
     return {
       left,
       draw(root) {

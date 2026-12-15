@@ -274,3 +274,85 @@ test('line breaks typed in an Excel cell are kept in every table, not just Readi
   expect(await page.locator('#view-monthly td.sx-wrap br').count()).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });
+
+for (const [view, noun, many] of [['weekly', 'week', 'Weeks'], ['monthly', 'month', 'month']]) {
+  test(`${view} report: tick several ${noun}s in the dropdown and the page shows them combined`, async ({ page }) => {
+    const errors = await openApp(page);
+    await page.locator(`.nav-item[data-view="${view}"]`).click();
+    const root = page.locator(`#view-${view}`), btn = root.locator('.ms-btn'), boxes = root.locator('.ms-list input[type="checkbox"]');
+    await expect(btn).not.toContainText('selected');
+    const heading = root.locator('.sx-head h2');
+    const single = await heading.innerText();
+    await btn.click();
+    await expect(root.locator('.ms-pop')).toBeVisible();
+    expect(await boxes.count()).toBeGreaterThan(2);
+    await expect(root.locator('.ms-list input:checked')).toHaveCount(1);                // one pick by default
+    const first = boxes.first();
+    await root.locator('.ms-quick button[data-q="latest"]').click();                   // start from the newest
+    await expect(first).toBeChecked();
+    await boxes.nth(1).check();                                                         // tick the one before it
+    await expect(btn).toContainText('2 ' + noun + 's selected');
+    await expect(root.locator('.ms-pop')).toBeVisible();                                // the list stays open while ticking
+    await expect(heading).not.toHaveText(single);
+    await expect(root.locator('.sx-sub')).toContainText('combined data');
+    await expect(boxes.nth(1)).toBeChecked();
+    // the page really is the combined period
+    // never an empty selection: unticking the last pick puts the tick back
+    await root.locator('.ms-quick button[data-q="latest"]').click();
+    await expect(btn).not.toContainText('selected');
+    await boxes.first().click();
+    await expect(boxes.first()).toBeChecked();
+    // quick picks
+    await root.locator('.ms-quick button[data-q="last3"]').click();
+    await expect(btn).toContainText('3 ' + noun + 's selected');
+    // closing: click outside
+    await heading.click();
+    await expect(root.locator('.ms-pop')).toBeHidden();
+    // previous moves the whole selection one step back
+    const before = await heading.innerText();
+    await root.locator('.sx-controls button[title^="Previous"]').click();
+    await expect(heading).not.toHaveText(before);
+    await expect(btn).toContainText('3 ' + noun + 's selected');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Test Execution Progress: Execution % column replaces Designed, and the Updates section lists the Updates sheet', async ({ page }) => {
+  const errors = await openApp(page);
+  const we = await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0]; ATS.setPortfolio(name);
+    const data = ATS.store.portfolios[name].kpi, weeks = ATS.kpi.weeks(data), a = weeks[weeks.length - 2], b = weeks[weeks.length - 1];
+    data.updates = [
+      { row: 6, weekEnding: a, kpi: 'Test Execution Progress', text: 'Earlier point\nwith a second line', owner: 'Alex' },
+      { row: 7, weekEnding: b, kpi: 'Test Execution Progress', text: 'Latest point <b>x</b>', owner: '' },
+      { row: 8, weekEnding: b, kpi: 'Defect Aging', text: 'Belongs to another KPI', owner: '' },
+    ];
+    return [a, b];
+  });
+  await page.locator('.nav-item[data-view="weekly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  const stage = page.locator('#view-weekly .sx-stage');
+  const heads = await stage.locator('table.data-table thead th').allInnerTexts();
+  expect(heads.map((h) => h.trim().toLowerCase())).toContain('execution %');
+  expect(heads.map((h) => h.trim().toLowerCase())).not.toContain('designed');
+  expect(heads.map((h) => h.trim().toLowerCase())).not.toContain('% executed');
+  const up = stage.locator('.sx-panel.up');
+  await expect(up).toContainText('Updates'); await expect(up).toContainText('From Excel');
+  await expect(up.locator('li')).toHaveCount(1);                                        // newest week selected: only its point
+  await expect(up).toContainText('Latest point <b>x</b>');                              // text, not markup
+  await expect(up).not.toContainText('Belongs to another KPI');
+  // tick the week before: both points, oldest first, with its line break kept
+  await page.locator('#view-weekly .ms-btn').click();
+  await page.locator('#view-weekly .ms-list input[type="checkbox"]').nth(1).check();
+  await expect(up.locator('li')).toHaveCount(2);
+  await expect(up.locator('li').first()).toContainText('Earlier point');
+  await expect(up.locator('li').first().locator('br')).toHaveCount(1);
+  await expect(up.locator('li').first()).toContainText('Alex');
+  // another KPI without updates shows no Updates panel; this one with none says how to add them
+  await page.evaluate(() => { const n = ATS.portfolioNames()[0]; ATS.store.portfolios[n].kpi.updates = []; ATS.emit('data'); });
+  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  await expect(page.locator('#view-weekly .sx-panel.up')).toContainText('Add rows to the Updates sheet');
+  expect(we.length).toBe(2);
+  expect(errors).toEqual([]);
+});
