@@ -250,7 +250,7 @@
   ATS.on = (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); };
   ATS.emit = (ev, payload) => { (listeners[ev] || []).forEach((fn) => { try { fn(payload); } catch (e) { console.error(e); } }); };
 
-  ATS.VER = 9; // bump when parsed-data shape changes (invalidates cached data)
+  ATS.VER = 10; // bump when parsed-data shape changes (invalidates cached data)
   ATS.store = { portfolios: {}, order: [], current: null, kpi: null, poap: null, raid: null, meta: { source: "none", loadedAt: null, files: [] } };
 
   ATS.portfolioNames = () => ATS.store.order.slice();

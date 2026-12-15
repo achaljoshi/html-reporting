@@ -235,3 +235,25 @@ test('Resource Position filters: search, organisation (several at once), status,
   await expect(rows).toHaveCount(5);
   expect(errors).toEqual([]);
 });
+
+test('Readiness page: the Notes column has its own line per topic and Excel line breaks are kept', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0]; ATS.setPortfolio(name);
+    ATS.store.portfolios[name].kpi.readiness.forEach((last) => {                       // every row, so the one shown for the period is covered
+      last.notes = 'Note line one\nNote line two <b>not bold</b>';
+      last.areas.resources.note = 'Resource line one\nResource line two';
+      last.roadToGreen = 'Step 1\nStep 2';
+    });
+  });
+  await page.locator('.nav-item[data-view="monthly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'SIT Readiness' }).first().click();
+  const notes = page.locator('.rd-notes').first();
+  await expect(notes).toContainText('Notes');
+  await expect(notes.locator('br')).toHaveCount(1);
+  await expect(notes).toContainText('<b>not bold</b>');                               // shown as text, not interpreted
+  await expect(page.locator('.rd-line', { hasText: 'Resources' }).first().locator('br')).toHaveCount(1);
+  await expect(page.locator('.rd-green').first().locator('br')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

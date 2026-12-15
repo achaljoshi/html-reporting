@@ -364,8 +364,11 @@
     const cell = (a) => `<td><span class="sx-cellrag" style="background:${ragFill(a.rag)}" title="${esc(a.note || "No note")}">${U.ragLetter(a.rag)}</span></td>`;
     const left = `<div class="table-wrap"><table class="sx-matrix"><thead><tr><th style="text-align:left">Topic</th><th>SIT start</th><th>Overall</th>${areas.map((a) => `<th>${esc(a.label)}</th>`).join("")}</tr></thead><tbody>
       ${d.rows.map((r) => `<tr><td class="topic">${esc(r.topic)}</td><td>${r.sitStart ? D.fmt(r.sitStart, false) : "—"}</td><td><span class="sx-cellrag" style="background:${ragFill(r.overall)}">${U.ragLetter(r.overall)}</span></td>${areas.map((a) => cell(r.areas[a.key] || { rag: "" })).join("")}</tr>`).join("")}</tbody></table></div>
-      <div class="sx-ctitle">Notes <span class="sx-csub">· hover a dot for the note</span></div>
-      ${d.rows.map((r) => `<div class="sx-panel" style="margin-bottom:8px"><h5>${esc(r.topic)} ${R.chip(r.overall)}</h5>${areas.map((a) => (r.areas[a.key] && r.areas[a.key].note ? `<p style="margin-bottom:4px"><b>${esc(a.label)}:</b> ${esc(r.areas[a.key].note)}</p>` : "")).join("")}${r.roadToGreen ? `<p style="margin-top:6px;color:#0a7c78"><b>Road to Green:</b> ${esc(r.roadToGreen)}</p>` : ""}</div>`).join("")}`;
+      <div class="sx-ctitle">Notes <span class="sx-csub">· one line per column of the Readiness sheet; line breaks in the cell are kept</span></div>
+      ${d.rows.map((r) => {
+        const line = (label, text, cls) => (text ? `<p class="rd-line ${cls || ""}"><b>${esc(label)}</b><span>${U.ml(text)}</span></p>` : "");
+        return `<div class="sx-panel rd-panel"><h5>${esc(r.topic)} ${R.chip(r.overall)}</h5>${areas.map((a) => line(a.label, r.areas[a.key] && r.areas[a.key].note)).join("")}${line("Road to Green", r.roadToGreen, "rd-green")}${line("Notes", r.notes, "rd-notes")}</div>`;
+      }).join("")}`;
     return { left, draw() {} };
   };
 

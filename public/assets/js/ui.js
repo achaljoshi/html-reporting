@@ -25,7 +25,9 @@
   // attachment chip for a record (pictures / Outlook emails placed on its row in Excel); "" when it has none
   U.att = (rec, label) => (ATS.att && ATS.att.chipFor ? ATS.att.chipFor(rec, label) : "");
 
-  U.list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<div class="sx-empty-note">Nothing to report.</div>`);
+  // text from an Excel cell with Alt+Enter line breaks: escape it, then keep the breaks (and blank lines)
+  U.ml = (t) => esc(t).replace(/\r\n|\r|\n/g, "<br>");
+  U.list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${U.ml(x)}</li>`).join("")}</ul>` : `<div class="sx-empty-note">Nothing to report.</div>`);
 
   U.narrative = function (res) {
     const t = (k) => (res.src && res.src[k] === "excel" ? `<span class="tag excel" title="Written in the Commentary sheet of your workbook">From Excel</span>` : `<span class="tag" title="Drafted automatically from the numbers — add a row in the Commentary sheet to override">Auto-drafted</span>`);

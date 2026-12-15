@@ -163,7 +163,7 @@ Yellow = you type. Grey = calculated. The header text must stay exactly as in th
 
 ### 5.7 Readiness — one row per topic per week (optional)
 
-Columns: **Week Ending, Topic, Planned SIT Start, Overall RAG**, then for each of six areas — *Requirements & Arch Intent, Blockers, Resources, Environments, Test Scripts & Test Data, Knowledge Transfer* — a **RAG** and a **Note**, and finally **Road to Green** (what has to happen to turn the topic Green). Example: Overall Green, every area Green, note "Requirements baselined and reviewed."
+Columns: **Week Ending, Topic, Planned SIT Start, Overall RAG**, then for each of six areas — *Requirements & Arch Intent, Blockers, Resources, Environments, Test Scripts & Test Data, Knowledge Transfer* — a **RAG** and a **Note**, then **Road to Green** (what has to happen to turn the topic Green) and a general **Notes** column. Every note shows on the Readiness page on its own line, and line breaks you type in a cell (Alt+Enter) are kept. Example: Overall Green, every area Green, note "Requirements baselined and reviewed."
 
 
 ### 5.8 Commentary — your own words (optional)

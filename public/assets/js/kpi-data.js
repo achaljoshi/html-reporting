@@ -212,7 +212,7 @@
         });
         return {
           row: r._row, weekEnding: D.toIso(X.field(r, "weekending")), topic: N.str(X.field(r, "topic")), sitStart: D.toIso(X.field(r, "plannedsitstart")),
-          overall: R.norm(X.field(r, "overallrag")), areas, roadToGreen: N.str(X.field(r, "roadtogreen")),
+          overall: R.norm(X.field(r, "overallrag")), areas, roadToGreen: N.str(X.field(r, "roadtogreen")), notes: N.str(r[N.norm("notes")]),
         };
       })
       .filter((r) => r.weekEnding && r.topic);
