@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const ATS = (window.ATS = window.ATS || {});
-  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, U = ATS.ui, esc = ATS.dom.esc;
+  const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, U = ATS.ui, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const C = U.C;
   const P = (ATS.kpiPages = {});
   const pct = (v) => (v == null ? null : Math.round(v * 1000) / 10);
@@ -55,7 +55,7 @@
     const list = (res.detail.open || []).slice(0, 8);
     const left = `<div class="sx-stats">${U.stat(d.ft, "Found in testing", U.deltaChip(res))}${U.stat(d.fp, "Escaped to prod")}${U.stat(d.dde == null ? "—" : N.pct(d.dde), "Detection effectiveness")}${U.stat(d.perPeriod, "Raised this " + ctx.period.type)}${U.stat(N.pct1(d.rejPct), "Rejection rate")}</div>
       <div class="sx-grid2">${U.chartBox(p + "dd-a", 230, "Raised vs rejected", "by priority, this " + ctx.period.type)}${U.chartBox(p + "dd-b", 230, "Defects raised per week", "bars = new, line = cumulative")}</div>
-      <div><div class="sx-ctitle">Open defects ${d.open.length ? "" : "— none"}</div>${d.open.length ? U.table(["ID", "Summary", "Priority", "Status", "Raised", "TCs blocked"], list.map((x) => [`<b>${esc(x.id)}</b>${U.att(x, "Defect " + x.id)}`, esc(x.summary), esc(x.priority), esc(x.status), D.fmt(x.raised, false), N.int(x.blocked)]), { wrap: true }) : ""}</div>`;
+      <div><div class="sx-ctitle">Open defects ${d.open.length ? "" : "— none"}</div>${d.open.length ? U.table(["ID", "Summary", "Priority", "Status", "Raised", "TCs blocked"], list.map((x) => [`<b>${ml(x.id)}</b>${U.att(x, "Defect " + x.id)}`, ml(x.summary), ml(x.priority), ml(x.status), D.fmt(x.raised, false), N.int(x.blocked)]), { wrap: true }) : ""}</div>`;
     return {
       left,
       draw(root) {
@@ -101,7 +101,7 @@
     const open = d.open.slice().sort((a, b) => b.days - a.days).slice(0, 8);
     const left = `<div class="sx-stats">${U.stat(N.pct(d.compliance), "Within SLA (" + d.sla + "d)", U.deltaChip(res))}${U.stat(d.list.length, "Defects in scope")}${U.stat(d.open.length, "Open")}${U.stat(d.avg == null ? "—" : d.avg.toFixed(1) + "d", "Avg turnaround")}${U.stat(d.openOver10.length, "Open > 10 days")}</div>
       <div class="sx-grid2">${U.chartBox(p + "ag-a", 230, "Aging buckets", "working days")}${U.chartBox(p + "ag-b", 230, "Aging per defect", "working days vs SLA")}</div>
-      ${open.length ? `<div><div class="sx-ctitle">Oldest open defects</div>${U.table(["ID", "Summary", "Priority", "Age (WD)", "Owner"], open.map((x) => [`<b>${esc(x.d.id)}</b>${U.att(x.d, "Defect " + x.d.id)}`, esc(x.d.summary), esc(x.d.priority), `<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`, esc(x.d.owner)]), { wrap: true })}</div>` : ""}`;
+      ${open.length ? `<div><div class="sx-ctitle">Oldest open defects</div>${U.table(["ID", "Summary", "Priority", "Age (WD)", "Owner"], open.map((x) => [`<b>${ml(x.d.id)}</b>${U.att(x.d, "Defect " + x.d.id)}`, ml(x.d.summary), ml(x.d.priority), `<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`, ml(x.d.owner)]), { wrap: true })}</div>` : ""}`;
     return {
       left,
       draw(root) {
@@ -130,7 +130,7 @@
     const ribbon = `<div class="sx-ribbon2" id="${p}ribbon"></div>`;
     const left = `<div class="sx-stats">${U.stat(N.pct(d.adherence), "Adherence", U.deltaChip(res))}${U.stat(d.completed + d.late, "Completed")}${U.stat(d.onSched, "On schedule")}${U.stat(d.overdue, "Overdue")}${U.stat(d.critDelay + "d", "Critical delay")}</div>
       <div><div class="sx-ctitle">Milestone timeline <span class="sx-csub">· colour = RAG, line = today · hover for detail</span></div>${ribbon}</div>
-      ${U.table(["Milestone", "Due", "Forecast", "Completed", "Status", "RAG"], ev.map((e) => [esc(e.m.name) + U.att(e.m, "Milestone — " + e.m.name) + (e.m.critical ? ' <span class="chip red" style="padding:0 6px">critical</span>' : ""), D.fmt(e.m.due, false), e.m.forecast ? D.fmt(e.m.forecast, false) : "—", e.m.completed ? D.fmt(e.m.completed, false) : "—", esc(e.status) + (e.delay ? ` (${e.delay}d)` : ""), R.chip(e.rag)]), { wrap: true })}`;
+      ${U.table(["Milestone", "Due", "Forecast", "Completed", "Status", "RAG"], ev.map((e) => [ml(e.m.name) + U.att(e.m, "Milestone — " + e.m.name) + (e.m.critical ? ' <span class="chip red" style="padding:0 6px">critical</span>' : ""), D.fmt(e.m.due, false), e.m.forecast ? D.fmt(e.m.forecast, false) : "—", e.m.completed ? D.fmt(e.m.completed, false) : "—", ml(e.status) + (e.delay ? ` (${e.delay}d)` : ""), R.chip(e.rag)]), { wrap: true })}`;
     return {
       left,
       draw(root) {
@@ -158,7 +158,7 @@
             const tip = `${it.e.m.name} — due ${D.fmt(it.e.m.due)} — ${it.e.status}${it.e.delay ? " (" + it.e.delay + "d)" : ""}`;
             h += `<div class="sx-mc" style="left:${it.x}px;top:${cTop}px;height:${Math.max(0, cH)}px;background:${col}"></div>
               <div class="sx-md" style="left:${it.x}px;top:${axis - DOT / 2}px;color:${col}" title="${esc(tip)}"></div>
-              <div class="sx-ml ${up ? "up" : ""}" style="left:${it.left}px;top:${top}px;width:${it.w}px;height:${LH - 8}px" title="${esc(tip)}"><b>${D.fmt(it.e.m.due, false)}</b><span>${esc(it.name)}</span></div>`;
+              <div class="sx-ml ${up ? "up" : ""}" style="left:${it.left}px;top:${top}px;width:${it.w}px;height:${LH - 8}px" title="${esc(tip)}"><b>${D.fmt(it.e.m.due, false)}</b><span>${ml(it.name)}</span></div>`;
           });
           el.innerHTML = h;
         };
@@ -174,7 +174,7 @@
     const items = d.items || [];
     const left = `<div class="sx-stats">${U.stat(items.length, "TSRs in scope")}${U.stat(d.recvIn || 0, "Received this " + ctx.period.type)}${U.stat(d.over || 0, "Over " + d.sla + "-day limit")}${U.stat(d.avg == null ? "—" : d.avg.toFixed(1) + "d", "Avg working days")}</div>
       ${items.length ? U.chartBox(p + "tsr-a", 230, "Working days per TSR", "limit = " + d.sla + " days (hold days excluded)") : '<div class="sx-callout green">No TSRs required assessment in this period.</div>'}
-      ${items.length ? U.table(["TSR", "Description", "Received", "Returned", "Hold", "Working days", "SLA"], items.map((x) => [`<b>${esc(x.t.ref)}</b>${U.att(x.t, "TSR " + x.t.ref)}`, esc(x.t.desc), D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), x.t.hold || 0, `<b>${x.wd}</b>`, x.over ? R.chip("Red", "Over") : R.chip("Green", "Within")]), { wrap: true }) : ""}`;
+      ${items.length ? U.table(["TSR", "Description", "Received", "Returned", "Hold", "Working days", "SLA"], items.map((x) => [`<b>${ml(x.t.ref)}</b>${U.att(x.t, "TSR " + x.t.ref)}`, ml(x.t.desc), D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), x.t.hold || 0, `<b>${x.wd}</b>`, x.over ? R.chip("Red", "Over") : R.chip("Green", "Within")]), { wrap: true }) : ""}`;
     return {
       left,
       draw(root) {
@@ -190,8 +190,8 @@
   // ---------------------------------------------------------------- leakage
   P.leakage = function (res, ctx) {
     const d = res.detail, p = ctx.prefix;
-    const banner = res.notInProd ? `<div class="sx-callout info"><b>Not in production.</b> The solution has not been deployed yet, so there is no leakage data for ${esc(d.quarter)}. This KPI activates automatically once a <i>Production Go-Live Date</i> is set in Config or a defect is logged with Found In = Production.</div>` : "";
-    const left = `${banner}<div class="sx-stats">${U.stat(d.counts[0], "P1 in production")}${U.stat(d.counts[1], "P2 in production")}${U.stat(d.counts[2], "P3 in production")}${U.stat(esc(d.quarter), "Reporting quarter")}</div>${U.chartBox(p + "lk-a", 220, "Defects found in production", d.quarter)}`;
+    const banner = res.notInProd ? `<div class="sx-callout info"><b>Not in production.</b> The solution has not been deployed yet, so there is no leakage data for ${ml(d.quarter)}. This KPI activates automatically once a <i>Production Go-Live Date</i> is set in Config or a defect is logged with Found In = Production.</div>` : "";
+    const left = `${banner}<div class="sx-stats">${U.stat(d.counts[0], "P1 in production")}${U.stat(d.counts[1], "P2 in production")}${U.stat(d.counts[2], "P3 in production")}${U.stat(ml(d.quarter), "Reporting quarter")}</div>${U.chartBox(p + "lk-a", 220, "Defects found in production", d.quarter)}`;
     return {
       left,
       draw(root) {
@@ -238,7 +238,7 @@
   P.commercial = function (res, ctx) {
     const d = res.detail, p = ctx.prefix;
     const left = `<div class="sx-stats">${U.stat(N.gbpK(d.spend), "Spend to date", U.deltaChip(res))}${U.stat(N.gbpK(d.forecast), "Forecast at completion")}${U.stat(N.gbpK(d.budget), "Total budget")}${U.stat(N.pct(d.spendPct), "Budget consumed")}</div>${U.chartBox(p + "co-a", 250, "Spend, forecast & budget", "cumulative £")}
-      ${ctx.data.config.tsrRef ? `<dl class="sx-kv"><dt>Project</dt><dd>${esc(ctx.data.config.project || ctx.data.config.programName)}</dd><dt>TSR</dt><dd>${esc(ctx.data.config.tsrRef)}</dd><dt>Start</dt><dd>${D.fmt(ctx.data.config.startDate)}</dd><dt>End</dt><dd>${D.fmt(ctx.data.config.endDate)}</dd></dl>` : ""}`;
+      ${ctx.data.config.tsrRef ? `<dl class="sx-kv"><dt>Project</dt><dd>${ml(ctx.data.config.project || ctx.data.config.programName)}</dd><dt>TSR</dt><dd>${ml(ctx.data.config.tsrRef)}</dd><dt>Start</dt><dd>${D.fmt(ctx.data.config.startDate)}</dd><dt>End</dt><dd>${D.fmt(ctx.data.config.endDate)}</dd></dl>` : ""}`;
     return {
       left,
       draw(root) {
@@ -271,10 +271,10 @@
     const orgs = uniq((x) => x.org || "Unassigned"), roles = uniq((x) => x.role), statuses = uniq((x) => x.status);
     // a filter value that this portfolio does not have is ignored, so switching portfolio never hides everything
     RF.org = RF.org.filter((v) => orgs.includes(v)); RF.status = RF.status.filter((v) => statuses.includes(v)); if (RF.role && !roles.includes(RF.role)) RF.role = "";
-    const chips = (key, vals) => vals.map((v) => `<button type="button" class="rs-chip" data-rs="${key}" data-v="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join("");
+    const chips = (key, vals) => vals.map((v) => `<button type="button" class="rs-chip" data-rs="${key}" data-v="${esc(v)}" aria-pressed="false">${ml(v)}</button>`).join("");
     const sel = (key, label, opts) => `<label class="rs-f"><span>${label}</span><select data-rs-sel="${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select></label>`;
     const head = ["Role", "Name", "Organisation", "Allocation", "Status", "Start", "End"];
-    const rowHtml = (x) => [esc(x.role), esc(x.name || "TBC"), esc(x.org || "Unassigned"), x.alloc == null ? "—" : N.pct(x.alloc), esc(x.status), x.start ? D.fmt(x.start, false) : "—", x.end ? D.fmt(x.end, false) : "—"];
+    const rowHtml = (x) => [ml(x.role), ml(x.name || "TBC"), ml(x.org || "Unassigned"), x.alloc == null ? "—" : N.pct(x.alloc), ml(x.status), x.start ? D.fmt(x.start, false) : "—", x.end ? D.fmt(x.end, false) : "—"];
     const left = `<div class="sx-stats">${U.stat(d.act + " / " + d.plan, "FTE in place vs plan", U.deltaChip(res))}${U.stat(N.pct(d.ratio), "Resourced")}${U.stat(d.roster.length, "Active roles")}${U.stat(d.planned.length, "Planned hires")}</div>
       <div class="sx-grid2">${U.chartBox(p + "rs-a", 220, "FTE planned vs actual", "weekly")}${U.chartBox(p + "rs-b", 220, "Resource mix", "by organisation (FTE): click a slice to filter")}</div>
       <div class="rs-filters" id="${p}rs-filters">
@@ -340,7 +340,7 @@
     const dx = t.executed - pt.executed;
     const left = `<div class="sx-stats">${U.stat(N.int(t.planned), "Planned")}${U.stat(N.int(t.executed), "Executed", `<span class="sx-delta ${dx > 0 ? "good" : "neu"}">+${N.int(dx)} this ${ctx.period.type}</span>`)}${U.stat(N.int(t.passed), "Passed")}${U.stat(N.int(t.failed), "Failed")}${U.stat(N.int(t.blocked), "Blocked")}${U.stat(N.pct(d.passRate), "Pass rate")}</div>
       <div class="sx-grid2">${U.chartBox(p + "ex-a", 250, "Execution burn-up", "cumulative vs planned")}${U.chartBox(p + "ex-b", 250, "Weekly throughput", "test cases executed per week")}</div>
-      ${U.table(["Topic", "Phase", "Planned", "Designed", "Passed", "Failed", "Blocked", "% executed"], d.rows.map((r) => [`<b>${esc(r.topic)}</b>${U.att(r, r.topic)}`, esc(r.phase), N.int(r.planned), N.pct(r.planned ? r.designed / r.planned : null), N.int(r.passed), N.int(r.failed), N.int(r.blocked), N.pct(r.planned ? (r.passed + r.failed) / r.planned : null)]), { wrap: true })}`;
+      ${U.table(["Topic", "Phase", "Planned", "Designed", "Passed", "Failed", "Blocked", "% executed"], d.rows.map((r) => [`<b>${ml(r.topic)}</b>${U.att(r, r.topic)}`, ml(r.phase), N.int(r.planned), N.pct(r.planned ? r.designed / r.planned : null), N.int(r.passed), N.int(r.failed), N.int(r.blocked), N.pct(r.planned ? (r.passed + r.failed) / r.planned : null)]), { wrap: true })}`;
     return {
       left,
       draw(root) {
@@ -362,12 +362,12 @@
     const d = res.detail;
     const areas = K.READINESS_AREAS || [];
     const cell = (a) => `<td><span class="sx-cellrag" style="background:${ragFill(a.rag)}" title="${esc(a.note || "No note")}">${U.ragLetter(a.rag)}</span></td>`;
-    const left = `<div class="table-wrap"><table class="sx-matrix"><thead><tr><th style="text-align:left">Topic</th><th>SIT start</th><th>Overall</th>${areas.map((a) => `<th>${esc(a.label)}</th>`).join("")}</tr></thead><tbody>
-      ${d.rows.map((r) => `<tr><td class="topic">${esc(r.topic)}</td><td>${r.sitStart ? D.fmt(r.sitStart, false) : "—"}</td><td><span class="sx-cellrag" style="background:${ragFill(r.overall)}">${U.ragLetter(r.overall)}</span></td>${areas.map((a) => cell(r.areas[a.key] || { rag: "" })).join("")}</tr>`).join("")}</tbody></table></div>
+    const left = `<div class="table-wrap"><table class="sx-matrix"><thead><tr><th style="text-align:left">Topic</th><th>SIT start</th><th>Overall</th>${areas.map((a) => `<th>${ml(a.label)}</th>`).join("")}</tr></thead><tbody>
+      ${d.rows.map((r) => `<tr><td class="topic">${ml(r.topic)}</td><td>${r.sitStart ? D.fmt(r.sitStart, false) : "—"}</td><td><span class="sx-cellrag" style="background:${ragFill(r.overall)}">${U.ragLetter(r.overall)}</span></td>${areas.map((a) => cell(r.areas[a.key] || { rag: "" })).join("")}</tr>`).join("")}</tbody></table></div>
       <div class="sx-ctitle">Notes <span class="sx-csub">· one line per column of the Readiness sheet; line breaks in the cell are kept</span></div>
       ${d.rows.map((r) => {
-        const line = (label, text, cls) => (text ? `<p class="rd-line ${cls || ""}"><b>${esc(label)}</b><span>${U.ml(text)}</span></p>` : "");
-        return `<div class="sx-panel rd-panel"><h5>${esc(r.topic)} ${R.chip(r.overall)}</h5>${areas.map((a) => line(a.label, r.areas[a.key] && r.areas[a.key].note)).join("")}${line("Road to Green", r.roadToGreen, "rd-green")}${line("Notes", r.notes, "rd-notes")}</div>`;
+        const line = (label, text, cls) => (text ? `<p class="rd-line ${cls || ""}"><b>${ml(label)}</b><span>${U.ml(text)}</span></p>` : "");
+        return `<div class="sx-panel rd-panel"><h5>${ml(r.topic)} ${R.chip(r.overall)}</h5>${areas.map((a) => line(a.label, r.areas[a.key] && r.areas[a.key].note)).join("")}${line("Road to Green", r.roadToGreen, "rd-green")}${line("Notes", r.notes, "rd-notes")}</div>`;
       }).join("")}`;
     return { left, draw() {} };
   };
@@ -387,9 +387,9 @@
     const attention = s.risksOpen.filter((r) => /High/.test(r.rating)).map((r) => ({ rec: r, kind: "Risk", id: r.id, title: r.title, rating: r.rating, owner: r.owner, score: r.score || 0 }))
       .concat(s.issuesOpen.filter((i) => /High/.test(i.rating)).map((i) => ({ rec: i, kind: "Issue", id: i.id, title: i.title, rating: i.rating, owner: i.owner, score: i.score || 0 }))).sort((a, b) => b.score - a.score);
     const left = `<div class="sx-ctitle">The RAID log at a glance <span class="sx-csub">· click a card to open its page</span></div>
-      <div class="sx-stats">${cards.map((c) => `<button type="button" class="sx-stat" data-go="${c[0]}" style="text-align:left;cursor:pointer"><b>${c[2]}</b><span>${esc(c[1])}</span><small class="sx-dim" style="display:block;margin-top:2px">${esc(c[3])}</small></button>`).join("")}</div>
+      <div class="sx-stats">${cards.map((c) => `<button type="button" class="sx-stat" data-go="${c[0]}" style="text-align:left;cursor:pointer"><b>${c[2]}</b><span>${ml(c[1])}</span><small class="sx-dim" style="display:block;margin-top:2px">${ml(c[3])}</small></button>`).join("")}</div>
       <div class="sx-grid2"><div><div class="sx-ctitle">Open risks by rating</div>${ATS.raid.bandBars(s.riskBands)}</div><div><div class="sx-ctitle">Open issues by rating</div>${ATS.raid.bandBars(s.issueBands)}</div></div>
-      <div><div class="sx-ctitle">Needs attention <span class="sx-csub">· open High / Very High risks and issues</span></div>${attention.length ? U.table(["Type", "ID", "Item", "Rating", "Owner"], attention.slice(0, 8).map((a) => [esc(a.kind), `<b>${esc(a.id)}</b>${U.att(a.rec, a.kind + " " + a.id)}`, esc(a.title.length > 120 ? a.title.slice(0, 119) + "…" : a.title), ATS.raid.ratingChip(a.rating), esc(a.owner)]), { wrap: true }) : '<div class="sx-empty-note">No High or Very High risks or issues are open.</div>'}</div>`;
+      <div><div class="sx-ctitle">Needs attention <span class="sx-csub">· open High / Very High risks and issues</span></div>${attention.length ? U.table(["Type", "ID", "Item", "Rating", "Owner"], attention.slice(0, 8).map((a) => [ml(a.kind), `<b>${ml(a.id)}</b>${U.att(a.rec, a.kind + " " + a.id)}`, ml(a.title.length > 120 ? a.title.slice(0, 119) + "…" : a.title), ATS.raid.ratingChip(a.rating), ml(a.owner)]), { wrap: true }) : '<div class="sx-empty-note">No High or Very High risks or issues are open.</div>'}</div>`;
     return { left, draw(root) { root.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => ctx.open(b.dataset.go))); } };
   };
 })();

@@ -257,3 +257,20 @@ test('Readiness page: the Notes column has its own line per topic and Excel line
   await expect(page.locator('.rd-green').first().locator('br')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('line breaks typed in an Excel cell are kept in every table, not just Readiness (RAID, lessons, commentary)', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const name = ATS.portfolioNames().find((n) => ATS.store.portfolios[n].raid && ATS.store.portfolios[n].raid.risks.length); ATS.setPortfolio(name);
+    const p = ATS.store.portfolios[name];
+    p.raid.risks.forEach((r) => { r.title = 'Risk line one\nRisk line two'; r.mitigation = 'Mitigate A\nMitigate B'; });
+    p.kpi.lessons.forEach((l) => { l.lesson = 'Lesson one\nLesson two'; l.action = 'Do this\nthen that'; });
+  });
+  await page.locator('.nav-item[data-view="monthly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'Risks' }).first().click();
+  expect(await page.locator('.sx-stage td.sx-wrap br, #view-monthly td.sx-wrap br').count()).toBeGreaterThan(1);
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'Lessons Learned' }).first().click();
+  expect(await page.locator('#view-monthly td.sx-wrap br').count()).toBeGreaterThan(1);
+  expect(errors).toEqual([]);
+});

@@ -14,7 +14,9 @@
   const $all = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) =>
     String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  ATS.dom = { $, $all, esc };
+  // text from an Excel cell: escaped, with the cell's own line breaks (Alt+Enter) kept as <br>. Use esc() inside attributes.
+  const ml = (s) => esc(s).replace(/\r\n|\r|\n/g, "<br>");
+  ATS.dom = { $, $all, esc, ml };
 
   // ------------------------------------------------------------------
   // Dates — everything is an ISO "YYYY-MM-DD" string; math is done at local midnight
