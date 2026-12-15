@@ -192,3 +192,46 @@ test('Resource Position lists every role: a roster longer than 14 is not cut off
   expect(r.rows).toBe(r.expected);
   expect(errors).toEqual([]);
 });
+
+test('Resource Position filters: search, organisation (several at once), status, role, allocation, timing; clear restores all', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => {
+    const name = ATS.portfolioNames()[0]; ATS.setPortfolio(name);
+    const data = ATS.store.portfolios[name].kpi, we = data.snapshots[data.snapshots.length - 1].weekEnding;
+    data.resourcing = [
+      { role: 'Test Lead', name: 'Ann Lee', org: 'Alpha Ltd', alloc: 1, status: 'Active', start: '2020-01-01', end: null },
+      { role: 'Tester', name: 'Bob Ray', org: 'Alpha Ltd', alloc: 0.5, status: 'Active', start: '2020-01-01', end: ATS.date.add(we, 30) },
+      { role: 'Tester', name: 'Cy Dunn', org: 'Beta Corp', alloc: 1, status: 'Active', start: ATS.date.add(we, -20), end: null },
+      { role: 'Analyst', name: 'Di Poe', org: 'Gamma Inc', alloc: null, status: 'Active', start: '2020-01-01', end: null },
+      { role: 'Tester', name: 'Ed Fox', org: 'Beta Corp', alloc: 1, status: 'Planned', start: ATS.date.add(we, 40), end: null },
+    ];
+  });
+  await page.locator('.nav-item[data-view="monthly"]').click();
+  await page.evaluate(() => ATS.emit('data'));
+  await page.locator('.sx-rail button, .sx-rail a, .sx-rail li', { hasText: 'Resource Position' }).first().click();
+  const rows = page.locator('[id$="rs-tbl"] tbody tr'), count = page.locator('[id$="rs-count"]');
+  await expect(rows).toHaveCount(5);
+  await expect(count).toContainText('Showing 5 of 5');
+  await page.locator('[data-rs="org"][data-v="Alpha Ltd"]').click();
+  await expect(rows).toHaveCount(2);
+  await page.locator('[data-rs="org"][data-v="Beta Corp"]').click();                // several organisations at once
+  await expect(rows).toHaveCount(4);
+  await page.locator('[data-rs="status"][data-v="Planned"]').click();
+  await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Ed Fox');
+  await page.locator('[data-rs-clear]').click();
+  await expect(rows).toHaveCount(5);
+  await page.selectOption('[data-rs-sel="role"]', 'Tester'); await expect(rows).toHaveCount(3);
+  await page.selectOption('[data-rs-sel="alloc"]', 'part'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Bob Ray');
+  await page.locator('[data-rs-clear]').click();
+  await page.selectOption('[data-rs-sel="alloc"]', 'none'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Di Poe');
+  await page.locator('[data-rs-clear]').click();
+  await page.selectOption('[data-rs-sel="timing"]', 'joined'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Cy Dunn');
+  await page.selectOption('[data-rs-sel="timing"]', 'ending'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Bob Ray');
+  await page.selectOption('[data-rs-sel="timing"]', 'starting'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Ed Fox');
+  await page.locator('[data-rs-clear]').click();
+  await page.fill('[data-rs-q]', 'gamma'); await expect(rows).toHaveCount(1); await expect(rows.first()).toContainText('Di Poe');
+  await page.fill('[data-rs-q]', 'nobody'); await expect(rows.first()).toContainText('No data'); await expect(count).toContainText('Showing 0 of 5');
+  await page.locator('[data-rs-clear]').click();
+  await expect(rows).toHaveCount(5);
+  expect(errors).toEqual([]);
+});

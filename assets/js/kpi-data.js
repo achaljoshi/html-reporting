@@ -569,7 +569,7 @@
     r.metric = { value: ratio, text: pctS(ratio), label: "Resourced vs plan", better: "up", fmt: "pct" };
     const roster = data.resourcing.filter((x) => x.status !== "Left" && (!x.start || x.start <= p.end) && (!x.end || x.end >= p.end) && x.status !== "Planned");
     const orgs = {}; roster.forEach((x) => { orgs[x.org || "Unassigned"] = (orgs[x.org || "Unassigned"] || 0) + (x.alloc == null ? 1 : x.alloc); });
-    r.detail = { plan: s.resPlan, act: s.resAct, ratio, roster, orgs, series: data.snapshots.filter((x) => x.weekEnding <= p.end && x.resPlan != null).map((x) => ({ we: x.weekEnding, plan: x.resPlan, act: x.resAct })), planned: data.resourcing.filter((x) => x.status === "Planned") };
+    r.detail = { asOf: p.end, plan: s.resPlan, act: s.resAct, ratio, roster, orgs, series: data.snapshots.filter((x) => x.weekEnding <= p.end && x.resPlan != null).map((x) => ({ we: x.weekEnding, plan: x.resPlan, act: x.resAct })), planned: data.resourcing.filter((x) => x.status === "Planned") };
     r.highlights.push(`${s.resAct} of ${s.resPlan} planned FTE are in place (${pctS(ratio)}).`);
     if (roster.length) r.highlights.push(`Active team: ${roster.length} roles${data.config.ptm ? `, led by ${data.config.ptm} (Programme Test Manager)` : ""}${data.config.tm ? ` and ${data.config.tm} (Test Manager)` : ""}.`);
     if (ratio != null && ratio < 1) r.concern.push(`${N.round1(s.resPlan - s.resAct)} FTE gap against plan.`);

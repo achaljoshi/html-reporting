@@ -252,19 +252,69 @@
   };
 
   // ---------------------------------------------------------------- resource
+  // Resource filters (kept while you move between pages). A project can have several organisations: every column can be filtered.
+  const RF = { q: "", org: [], status: [], role: "", alloc: "", timing: "" };
+  const RESOURCE_TIMING = [["", "Any time"], ["joined", "Joined in the last 90 days"], ["starting", "Starting in the next 90 days"], ["ending", "Ending in the next 90 days"]];
+  const RESOURCE_ALLOC = [["", "Any allocation"], ["full", "Full time (100%)"], ["part", "Part time (under 100%)"], ["none", "Allocation not set"]];
+  ATS.resourceFilter = {
+    // pure: which people match the filters. asOf = the report date (ISO).
+    apply(list, f, asOf) {
+      const q = (f.q || "").trim().toLowerCase(), ago = D.add(asOf, -90), ahead = D.add(asOf, 90);
+      return list.filter((x) => (!q || (x.name || "").toLowerCase().includes(q) || (x.role || "").toLowerCase().includes(q) || (x.org || "").toLowerCase().includes(q))
+        && (!f.org.length || f.org.includes(x.org || "Unassigned")) && (!f.status.length || f.status.includes(x.status)) && (!f.role || x.role === f.role)
+        && (!f.alloc || (f.alloc === "none" ? x.alloc == null : f.alloc === "full" ? x.alloc != null && x.alloc >= 1 : x.alloc != null && x.alloc < 1))
+        && (!f.timing || (f.timing === "joined" ? x.start && x.start <= asOf && x.start >= ago : f.timing === "starting" ? x.start && x.start > asOf && x.start <= ahead : x.end && x.end >= asOf && x.end <= ahead)));
+    },
+  };
   P.resource = function (res, ctx) {
-    const d = res.detail, p = ctx.prefix;
+    const d = res.detail, p = ctx.prefix, all = d.roster.concat(d.planned), uniq = (fn) => Array.from(new Set(all.map(fn).filter(Boolean))).sort();
+    const orgs = uniq((x) => x.org || "Unassigned"), roles = uniq((x) => x.role), statuses = uniq((x) => x.status);
+    // a filter value that this portfolio does not have is ignored, so switching portfolio never hides everything
+    RF.org = RF.org.filter((v) => orgs.includes(v)); RF.status = RF.status.filter((v) => statuses.includes(v)); if (RF.role && !roles.includes(RF.role)) RF.role = "";
+    const chips = (key, vals) => vals.map((v) => `<button type="button" class="rs-chip" data-rs="${key}" data-v="${esc(v)}" aria-pressed="false">${esc(v)}</button>`).join("");
+    const sel = (key, label, opts) => `<label class="rs-f"><span>${label}</span><select data-rs-sel="${key}">${opts.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("")}</select></label>`;
+    const head = ["Role", "Name", "Organisation", "Allocation", "Status", "Start", "End"];
+    const rowHtml = (x) => [esc(x.role), esc(x.name || "TBC"), esc(x.org || "Unassigned"), x.alloc == null ? "—" : N.pct(x.alloc), esc(x.status), x.start ? D.fmt(x.start, false) : "—", x.end ? D.fmt(x.end, false) : "—"];
     const left = `<div class="sx-stats">${U.stat(d.act + " / " + d.plan, "FTE in place vs plan", U.deltaChip(res))}${U.stat(N.pct(d.ratio), "Resourced")}${U.stat(d.roster.length, "Active roles")}${U.stat(d.planned.length, "Planned hires")}</div>
-      <div class="sx-grid2">${U.chartBox(p + "rs-a", 220, "FTE planned vs actual", "weekly")}${U.chartBox(p + "rs-b", 220, "Resource mix", "by organisation (FTE)")}</div>
-      ${U.table(["Role", "Name", "Organisation", "Allocation", "Status"], d.roster.concat(d.planned).map((x) => [esc(x.role), esc(x.name || "TBC"), esc(x.org), x.alloc == null ? "—" : N.pct(x.alloc), esc(x.status)]), { wrap: true })}`;
+      <div class="sx-grid2">${U.chartBox(p + "rs-a", 220, "FTE planned vs actual", "weekly")}${U.chartBox(p + "rs-b", 220, "Resource mix", "by organisation (FTE): click a slice to filter")}</div>
+      <div class="rs-filters" id="${p}rs-filters">
+        <div class="rs-row"><label class="rs-f rs-search"><span>Search</span><input type="search" data-rs-q placeholder="Name, role or organisation" value="${esc(RF.q)}"></label>
+          ${sel("role", "Role", [["", "All roles"]].concat(roles.map((r) => [r, r])))}${sel("alloc", "Allocation", RESOURCE_ALLOC)}${sel("timing", "Timing", RESOURCE_TIMING)}</div>
+        <div class="rs-row"><span class="rs-lab">Organisation</span>${chips("org", orgs)}<span class="rs-lab rs-gap">Status</span>${chips("status", statuses)}<button type="button" class="rs-clear" data-rs-clear>Clear filters</button></div>
+        <div class="rs-count" id="${p}rs-count" aria-live="polite"></div></div>
+      <div id="${p}rs-tbl">${U.table(head, all.map(rowHtml), { wrap: true })}</div>`;
     return {
       left,
       draw(root) {
+        const $ = (sel) => root.querySelector(sel), tbl = $("#" + p + "rs-tbl"), count = $("#" + p + "rs-count"), box = $("#" + p + "rs-filters");
+        let mix = null;
+        const mixOf = (list) => { const o = {}; list.filter((x) => x.status !== "Planned" && x.status !== "Left").forEach((x) => { const k = x.org || "Unassigned"; o[k] = (o[k] || 0) + (x.alloc == null ? 1 : x.alloc); }); return o; };
+        const paint = () => {
+          const list = ATS.resourceFilter.apply(all, RF, d.asOf), on = !!(RF.q || RF.org.length || RF.status.length || RF.role || RF.alloc || RF.timing);
+          tbl.innerHTML = U.table(head, list.map(rowHtml), { wrap: true });
+          const fte = N.round1(list.filter((x) => x.status !== "Planned" && x.status !== "Left").reduce((t, x) => t + (x.alloc == null ? 1 : x.alloc), 0));
+          count.innerHTML = `Showing <b>${list.length}</b> of ${all.length} ${all.length === 1 ? "person" : "people"}${list.length ? ` · ${fte} FTE in place` : ""}`;
+          box.querySelectorAll("[data-rs]").forEach((b) => { const k = b.dataset.rs, v = b.dataset.v, onb = RF[k].includes(v); b.classList.toggle("on", onb); b.setAttribute("aria-pressed", onb ? "true" : "false"); });
+          box.querySelector("[data-rs-clear]").hidden = !on;
+          const q = box.querySelector("[data-rs-q]"); if (q.value !== RF.q) q.value = RF.q;
+          box.querySelectorAll("[data-rs-sel]").forEach((s) => { s.value = RF[s.dataset.rsSel]; });
+          if (mix) { const m = mixOf(list), ks = Object.keys(m); mix.data.labels = ks; mix.data.datasets[0].data = ks.map((k) => N.round1(m[k])); mix.update(); }
+        };
+        box.oninput = (e) => { if (e.target.matches("[data-rs-q]")) { RF.q = e.target.value; paint(); } };
+        box.onchange = (e) => { const s = e.target.closest("[data-rs-sel]"); if (s) { RF[s.dataset.rsSel] = s.value; paint(); } };
+        box.onclick = (e) => {
+          const c = e.target.closest("[data-rs]"), clr = e.target.closest("[data-rs-clear]");
+          if (c) { const a = RF[c.dataset.rs], v = c.dataset.v, i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); paint(); }
+          if (clr) { RF.q = ""; RF.org = []; RF.status = []; RF.role = ""; RF.alloc = ""; RF.timing = ""; paint(); }
+        };
         ATS.chart(p + "rs-a", cv(root, p + "rs-a"), { type: "line", data: { labels: d.series.map((x) => wk(x.we)), datasets: [lineDS("Planned", d.series.map((x) => x.plan), C.navy, { stepped: true, borderDash: [5, 4], backgroundColor: "transparent" }), lineDS("Actual", d.series.map((x) => x.act), C.teal, { stepped: true, fill: true })] },
           options: Object.assign(U.base(), { scales: Object.assign(U.axes(), { y: { grid: { color: C.grid }, beginAtZero: true } }) }) });
-        const orgs = Object.keys(d.orgs);
-        ATS.chart(p + "rs-b", cv(root, p + "rs-b"), { type: "doughnut", data: { labels: orgs, datasets: [{ data: orgs.map((o) => N.round1(d.orgs[o])), backgroundColor: [C.teal, C.navy, C.indigo, C.amber, C.sky], borderWidth: 0 }] },
-          options: Object.assign(U.base(), { cutout: "62%", plugins: { legend: { position: "right", labels: { boxWidth: 9, usePointStyle: true } } } }) });
+        const mo = Object.keys(d.orgs);
+        mix = ATS.chart(p + "rs-b", cv(root, p + "rs-b"), { type: "doughnut", data: { labels: mo, datasets: [{ data: mo.map((o) => N.round1(d.orgs[o])), backgroundColor: [C.teal, C.navy, C.indigo, C.amber, C.sky], borderWidth: 0 }] },
+          options: Object.assign(U.base(), { cutout: "62%", plugins: { legend: { position: "right", labels: { boxWidth: 9, usePointStyle: true } } },
+            onClick: (e, els, ch) => { if (!els.length) return; const org = ch.data.labels[els[0].index], i = RF.org.indexOf(org); if (i >= 0) RF.org.splice(i, 1); else RF.org.push(org); paint(); },
+            onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } }) });
+        paint();
       },
     };
   };
