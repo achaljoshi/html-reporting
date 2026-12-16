@@ -1597,7 +1597,7 @@
     // today
     var tx = (M.todayDn - M.minDn) * sx;
     ctx.fillStyle = "#ef4444"; ctx.fillRect(tx - 0.5, 0, 1.4, H - 12);
-    if (M.statusDn !== M.todayDn) { ctx.fillStyle = "#0f1c3f"; ctx.fillRect((M.statusDn - M.minDn) * sx - 0.5, 0, 1, H - 12); }
+    if (M.statusDn !== M.todayDn) { ctx.fillStyle = ATS.cssVar("--ink", "#0f1c3f"); ctx.fillRect((M.statusDn - M.minDn) * sx - 0.5, 0, 1, H - 12); }
   }
   function rmUpdateWin() {
     if (!RM.layout) return;

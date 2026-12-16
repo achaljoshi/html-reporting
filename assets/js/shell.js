@@ -114,6 +114,9 @@
   async function boot() {
     $("#btn-load-program").onclick = () => shell.load("folder");
     $("#btn-refresh-program").onclick = () => shell.load("refresh");
+    const themeLabel = () => { const l = $("#theme-label"), b = $("#btn-theme"); if (!l || !b) return; const dark = ATS.theme.effective() === "dark"; l.textContent = dark ? "Light mode" : "Dark mode"; b.title = dark ? "Switch to light" : "Switch to dark"; b.classList.toggle("is-dark", dark); };
+    const tb = $("#btn-theme"); if (tb) tb.onclick = () => ATS.theme.toggle();
+    ATS.on("theme", themeLabel); themeLabel();
     $("#portfolio-select").onchange = (e) => ATS.setPortfolio(e.target.value);
     $("#btn-present").onclick = () => { document.body.classList.add("present-mode"); $("#btn-present").style.display = "none"; $("#btn-pdf").style.display = "none"; $("#btn-present-exit").style.display = "inline-flex"; };
     $("#btn-present-exit").onclick = () => { document.body.classList.remove("present-mode"); $("#btn-present").style.display = ""; $("#btn-pdf").style.display = ""; $("#btn-present-exit").style.display = "none"; };

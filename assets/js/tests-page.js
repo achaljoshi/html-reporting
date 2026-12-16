@@ -325,10 +325,10 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     if (V.tab === "overview") {
       const c = T.count(cs), live = T.BUCKETS.filter((b) => c.b[b.id] > 0);
       mk("tm-c-status", {
-        type: "doughnut", data: { labels: live.map((b) => b.label), datasets: [{ data: live.map((b) => c.b[b.id]), backgroundColor: live.map((b) => b.color), borderWidth: 2, borderColor: "#fff", hoverOffset: 8 }] },
+        type: "doughnut", data: { labels: live.map((b) => b.label), datasets: [{ data: live.map((b) => c.b[b.id]), backgroundColor: live.map((b) => b.color), borderWidth: 2, borderColor: ATS.cssVar("--surface", "#fff"), hoverOffset: 8 }] },
         options: Object.assign(base(), { cutout: "62%", plugins: Object.assign({}, base().plugins, { legend: { position: "right", labels: base().plugins.legend.labels } }),
           onClick: (e, els) => { if (els.length) setFilter({ bucket: live[els[0].index].id }); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } }),
-        plugins: [{ id: "centre", afterDraw(ch) { const { ctx, chartArea: a } = ch; ctx.save(); ctx.textAlign = "center"; ctx.fillStyle = "#101828"; ctx.font = "800 26px sans-serif"; const x = (a.left + a.right) / 2 - (ch.legend ? ch.legend.width / 2 : 0), y = (a.top + a.bottom) / 2; ctx.fillText(num(c.total), x, y + 4); ctx.fillStyle = "#667085"; ctx.font = "11px sans-serif"; ctx.fillText("test cases", x, y + 22); ctx.restore(); } }],
+        plugins: [{ id: "centre", afterDraw(ch) { const { ctx, chartArea: a } = ch; ctx.save(); ctx.textAlign = "center"; ctx.fillStyle = ATS.cssVar("--ink", "#101828"); ctx.font = "800 26px sans-serif"; const x = (a.left + a.right) / 2 - (ch.legend ? ch.legend.width / 2 : 0), y = (a.top + a.bottom) / 2; ctx.fillText(num(c.total), x, y + 4); ctx.fillStyle = ATS.cssVar("--sub", "#667085"); ctx.font = "11px sans-serif"; ctx.fillText("test cases", x, y + 22); ctx.restore(); } }],
       });
       trend("tm-c-trend", (r) => [r.passed / (r.planned || 1) * 100, "Passed % of planned", "#22c55e"], (r) => [r.executed / (r.planned || 1) * 100, "Executed % of planned", "#0ea5a0"]);
     }
@@ -340,7 +340,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     }
     if (V.tab === "automation") {
       const c = T.count(cs), sets = [["automated", "Automated", "#0ea5a0", c.automated], ["candidate", "Candidate", "#f5a524", c.candidates], ["manual", "Manual only", "#94a3b8", c.manual - c.candidates]].filter((s) => s[3] > 0);
-      mk("tm-c-auto", { type: "doughnut", data: { labels: sets.map((s) => s[1]), datasets: [{ data: sets.map((s) => s[3]), backgroundColor: sets.map((s) => s[2]), borderWidth: 2, borderColor: "#fff", hoverOffset: 8 }] },
+      mk("tm-c-auto", { type: "doughnut", data: { labels: sets.map((s) => s[1]), datasets: [{ data: sets.map((s) => s[3]), backgroundColor: sets.map((s) => s[2]), borderWidth: 2, borderColor: ATS.cssVar("--surface", "#fff"), hoverOffset: 8 }] },
         options: Object.assign(base(), { cutout: "62%", plugins: Object.assign({}, base().plugins, { legend: { position: "right", labels: base().plugins.legend.labels } }), onClick: (e, els) => { if (els.length) setFilter({ automation: sets[els[0].index][0] }); }, onHover: (e, els) => { e.native.target.style.cursor = els.length ? "pointer" : "default"; } }) });
       const tp = topN(T.group(cs, (x) => x.topic), 14).map(([t, a]) => [t, T.count(a)]);
       const target = ATS.store.kpi && ATS.store.kpi.th && ATS.store.kpi.th.autoTarget;

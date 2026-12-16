@@ -476,3 +476,33 @@ test('POAP: every filter (activity type, topic, pillar, status, RAG and the flow
   expect(await page.evaluate(() => JSON.stringify(ATS.poap.getFilters().p2p))).toBe('{"topic":[],"status":[],"result":[],"sys":[]}');
   expect(errors).toEqual([]);
 });
+
+test('theme: the dark / light toggle flips the whole app, persists across reloads, and charts still render', async ({ page }) => {
+  const errors = await openApp(page);
+  // headless Chromium defaults to light; no explicit theme yet
+  expect(await page.evaluate(() => ATS.theme.effective())).toBe('light');
+  const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.locator('#view-monthly').waitFor({ state: 'attached' }).catch(() => {});
+  // toggle to dark from the sidebar
+  await page.locator('#btn-theme').click();
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  await expect(page.locator('#theme-label')).toHaveText('Light mode');   // offers the way back
+  const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(bgDark).not.toBe(bgLight);
+  // a card surface is dark, not white
+  const card = await page.evaluate(() => { const el = document.querySelector('.card, .sx-slide'); return el ? getComputedStyle(el).backgroundColor : ''; });
+  expect(card).not.toBe('rgb(255, 255, 255)');
+  // charts still draw in dark (Monthly has at least one KPI with a canvas once a KPI page opens)
+  await page.locator('.nav-item[data-view="weekly"]').click();
+  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  expect(await page.locator('#view-weekly canvas').count()).toBeGreaterThan(0);
+  // persists across a reload (applied before first paint)
+  await page.reload();
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  // toggle back to light
+  await page.locator('#btn-theme').click();
+  expect(await page.evaluate(() => ATS.theme.effective())).toBe('light');
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
+  expect(errors).toEqual([]);
+});
