@@ -356,3 +356,65 @@ test('Test Execution Progress: Execution % column replaces Designed, and the Upd
   expect(we.length).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('POAP: activity type and topic are multi-select checkbox filters that combine', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => ATS.setPortfolio('Self Assessment'));
+  await page.locator('.nav-item[data-view="poap"]').click();
+  const info = page.locator('.poap-finfo'), filters = page.locator('.poap-filters');
+  await expect(info).toContainText('activities');
+  const count = async () => +(await info.locator('b').innerText());
+  const total = await count();
+  const pick = (label) => filters.locator('.poap-f', { hasText: label }).locator('.ms');
+  const type = pick('Activity type'), topic = pick('Topic');
+  await expect(type.locator('.ms-btn')).toContainText('All types'); await expect(topic.locator('.ms-btn')).toContainText('All topics');
+  // one type
+  await type.locator('.ms-btn').click();
+  await expect(type.locator('.ms-pop')).toBeVisible();
+  const boxes = type.locator('.ms-list input');
+  expect(await boxes.count()).toBeGreaterThan(2);
+  await boxes.nth(0).check(); const a = await count();
+  await expect(type.locator('.ms-btn')).not.toContainText('All types');
+  expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(total);
+  // a second type: the two add up
+  await boxes.nth(1).check(); const ab = await count();
+  await boxes.nth(0).uncheck(); const b = await count();
+  expect(ab).toBe(a + b);
+  await expect(type.locator('.ms-btn')).toContainText(await boxes.nth(1).evaluate((e) => e.value));
+  await boxes.nth(0).check();
+  await expect(type.locator('.ms-btn')).toContainText('2 selected');
+  // topics: pick one (the list stays open while ticking); filters combine with the type
+  await topic.locator('.ms-btn').click();
+  await expect(type.locator('.ms-pop')).toBeHidden();                                   // opening another list closes this one
+  const tb = topic.locator('.ms-list input');
+  expect(await tb.count()).toBeGreaterThan(2);
+  await tb.nth(0).check(); const t1 = await count();
+  expect(t1).toBeLessThanOrEqual(ab);
+  await tb.nth(1).check(); const t12 = await count();
+  expect(t12).toBeGreaterThanOrEqual(t1);
+  await expect(topic.locator('.ms-btn')).toContainText('2 selected');
+  // Clear inside the list, then Reset for everything
+  await topic.locator('.ms-quick button', { hasText: 'Clear' }).click();
+  expect(await count()).toBe(ab);
+  await page.locator('.poap-top').click();                                              // click outside closes the list
+  await expect(topic.locator('.ms-pop')).toBeHidden();
+  await filters.locator('button', { hasText: 'Reset' }).click();
+  expect(await count()).toBe(total);
+  await expect(type.locator('.ms-btn')).toContainText('All types');
+  expect(await page.evaluate(() => JSON.stringify(ATS.poap.getFilters().filters))).toBe('{"pillar":"","type":[],"topics":[],"status":"","rag":"","q":""}');
+  // the API takes one name or a list, and the legend under the roadmap toggles types in and out of the same selection
+  const names = await type.locator('.ms-list input').evaluateAll((els) => els.map((e) => e.value));
+  const getType = () => page.evaluate(() => ATS.poap.getFilters().filters.type);
+  await page.evaluate((n) => ATS.poap.setFilter({ type: [n[0], n[1]] }), names); expect(await getType()).toEqual([names[0], names[1]]);
+  await page.evaluate((n) => ATS.poap.setFilter({ type: n[2] }), names); expect(await getType()).toEqual([names[2]]);
+  await page.evaluate(() => ATS.poap.setFilter({ type: '' })); expect(await getType()).toEqual([]);
+  await page.locator('.poap-vsw button', { hasText: 'Roadmap' }).click();
+  const leg = page.locator('.poap-leg-i[data-type]');
+  if (await leg.count() > 1) {
+    const n0 = await leg.nth(0).getAttribute('data-type'), n1 = await leg.nth(1).getAttribute('data-type');
+    await leg.nth(0).click(); expect(await getType()).toEqual([n0]);
+    await page.locator('.poap-leg-i[data-type]').nth(1).click(); expect((await getType()).sort()).toEqual([n0, n1].sort());
+    await page.locator('.poap-leg-i[data-type]').nth(0).click(); expect(await getType()).toEqual([n1]);
+  }
+  expect(errors).toEqual([]);
+});

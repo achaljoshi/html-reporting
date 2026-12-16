@@ -421,7 +421,7 @@
   var S = {
     root: null, data: null, ctx: {}, model: null,
     view: "roadmap", zoom: "month", pxd: 2.6,
-    filters: { pillar: "", type: "", status: "", rag: "", q: "" },
+    filters: { pillar: "", type: [], topics: [], status: "", rag: "", q: "" },
     p2pF: { topic: "", status: "", result: "", sys: [] },
     collapsed: {}, selKind: null, selId: null, hoverId: null,
     dens: "comfortable",
@@ -560,15 +560,17 @@
   function passBar(b) {
     var F = S.filters;
     if (F.pillar && b.pillar !== F.pillar) return false;
-    if (F.type && b.type !== F.type) return false;
+    if (F.type.length && F.type.indexOf(b.type) < 0) return false;
+    if (F.topics.length && F.topics.indexOf(b.topic) < 0) return false;
     if (F.status && b.status !== F.status) return false;
     if (F.rag && ragOf(b) !== F.rag) return false;
     return matchQ(F.q, [b.id, b.pillar, b.topic, b.type, b.item, b.owner, b.scope, b.notes, b.status]);
   }
-  function barFiltersActive() { var F = S.filters; return !!(F.type || F.status || F.rag || F.q); }
+  function barFiltersActive() { var F = S.filters; return !!(F.type.length || F.topics.length || F.status || F.rag || F.q); }
   function passMs(m) {
     var F = S.filters;
     if (F.pillar && m.pillar && m.pillar !== F.pillar) return false;
+    if (F.topics.length && m.topic && F.topics.indexOf(m.topic) < 0) return false;      // programme-wide milestones (no topic) stay
     if (F.q && !matchQ(F.q, [m.id, m.pillar, m.topic, m.name, m.type, m.notes, m.status])) return false;
     return true;
   }
@@ -1686,7 +1688,7 @@
     M.bars.forEach(function (b) { present[b.type] = 1; });
     var types = M.types.filter(function (t) { return present[t.name] && t.name !== "Holiday / Freeze"; });
     var html = '<div class="poap-leg-grp"><span class="poap-leg-h">Activity</span>' + types.map(function (t) {
-      return '<button type="button" class="poap-leg-i' + (S.filters.type === t.name ? " on" : "") + '" data-type="' + esc(t.name) + '" title="Filter to ' + esc(t.name) + '"><i class="poap-sw" style="background:' + t.color + '"></i>' + ml(t.name) + "</button>";
+      return '<button type="button" class="poap-leg-i' + (S.filters.type.indexOf(t.name) >= 0 ? " on" : "") + '" data-type="' + esc(t.name) + '" title="Filter to ' + esc(t.name) + '"><i class="poap-sw" style="background:' + t.color + '"></i>' + ml(t.name) + "</button>";
     }).join("") + (present["Holiday / Freeze"] ? '<span class="poap-leg-i"><i class="poap-sw poap-sw-hatch"></i>Holiday / freeze</span>' : "") + "</div>";
     html += '<div class="poap-leg-grp"><span class="poap-leg-h">RAG</span><span class="poap-leg-i"><i class="poap-rag poap-rag-green"></i>Green</span><span class="poap-leg-i"><i class="poap-rag poap-rag-amber"></i>Amber</span><span class="poap-leg-i"><i class="poap-rag poap-rag-red"></i>Red</span></div>';
     html += '<div class="poap-leg-grp"><span class="poap-leg-h">Marks</span>' +
@@ -1695,7 +1697,7 @@
       '<span class="poap-leg-i"><i class="poap-leg-today"></i>Today</span><span class="poap-leg-i"><i class="poap-leg-fill"></i>% complete</span></div>';
     RM.legend.innerHTML = html;
     Array.prototype.forEach.call(RM.legend.querySelectorAll("[data-type]"), function (b) {
-      b.addEventListener("click", function () { var t = b.getAttribute("data-type"); setFilter({ type: S.filters.type === t ? "" : t }); });
+      b.addEventListener("click", function () { var t = b.getAttribute("data-type"); var cur = S.filters.type.slice(), i = cur.indexOf(t); if (i >= 0) cur.splice(i, 1); else cur.push(t); setFilter({ type: cur }); });
     });
   }
 
@@ -2087,6 +2089,59 @@
       var s = ev.target.closest("[data-poap-sys]"); if (s) toggleSystem(s.getAttribute("data-poap-sys"));
     });
   }
+  // Multi-select checkbox dropdown (same look as the Weekly / Monthly period picker). Nothing ticked = no filter (everything shows).
+  var msOpenList = [];
+  function closeAllMs(except) { msOpenList.forEach(function (m) { if (m !== except) m.close(); }); }
+  var msGlobalBound = false;
+  function multiPick(ariaLabel, allLabel, onChange) {
+    var api = { opts: [], sel: [] };
+    var wrap = h("div", { class: "ms poap-pick" });
+    var btn = h("button", { type: "button", class: "ms-btn", "aria-haspopup": "true", "aria-expanded": "false", "aria-label": ariaLabel });
+    var pop = h("div", { class: "ms-pop", role: "group", "aria-label": ariaLabel }); pop.hidden = true;
+    var quick = h("div", { class: "ms-quick" });
+    var bAll = h("button", { type: "button", text: "Select all" }), bNone = h("button", { type: "button", text: "Clear" });
+    quick.appendChild(bAll); quick.appendChild(bNone);
+    var list = h("div", { class: "ms-list" });
+    pop.appendChild(quick); pop.appendChild(list); wrap.appendChild(btn); wrap.appendChild(pop);
+    api.el = wrap;
+    function paintLabel() {
+      var n = api.sel.length;
+      btn.innerHTML = '<span class="ms-t">' + esc(n === 0 ? allLabel : n === 1 ? api.sel[0] : n + " selected") + '</span><span aria-hidden="true">\u25BE</span>';
+      btn.classList.toggle("is-on", n > 0);
+    }
+    api.close = function () { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); };
+    api.set = function (opts, sel) {
+      api.opts = opts.slice(); api.sel = (sel || []).filter(function (v) { return opts.indexOf(v) >= 0; });
+      list.innerHTML = "";
+      api.opts.forEach(function (o) {
+        var row = h("label", { class: "ms-row" }), cb = h("input", { type: "checkbox", value: o });
+        cb.checked = api.sel.indexOf(o) >= 0;
+        cb.addEventListener("change", function () {
+          api.sel = Array.prototype.map.call(list.querySelectorAll("input:checked"), function (x) { return x.value; });
+          paintLabel(); onChange(api.sel.slice());
+        });
+        row.appendChild(cb); row.appendChild(document.createTextNode(" ")); row.appendChild(h("span", { text: o })); list.appendChild(row);
+      });
+      paintLabel();
+      return api.sel;
+    };
+    function setAll(on) {
+      Array.prototype.forEach.call(list.querySelectorAll("input"), function (x) { x.checked = on; });
+      api.sel = on ? api.opts.slice() : []; paintLabel(); onChange(api.sel.slice());
+    }
+    bAll.addEventListener("click", function () { setAll(true); });
+    bNone.addEventListener("click", function () { setAll(false); });
+    btn.addEventListener("click", function (e) { e.stopPropagation(); var open = pop.hidden; closeAllMs(api); pop.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); });
+    pop.addEventListener("click", function (e) { e.stopPropagation(); });
+    msOpenList.push(api);
+    if (!msGlobalBound) {
+      msGlobalBound = true;
+      document.addEventListener("click", function () { closeAllMs(null); });
+      document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeAllMs(null); });
+    }
+    return api;
+  }
+  function labelledDiv(text, ctl) { var d = h("div", { class: "poap-f" }); d.appendChild(h("span", { text: text })); d.appendChild(ctl); return d; }
   function labelled(text, ctl) { var l = h("label", { class: "poap-f" }); l.appendChild(h("span", { text: text })); l.appendChild(ctl); return l; }
   function fillSelect(sel, opts, cur, allLabel) {
     sel.innerHTML = "";
@@ -2216,14 +2271,15 @@
     // filters
     var fl = h("div", { class: "poap-filters card" });
     S.els.fPillar = h("select", { "aria-label": "Filter by pillar" });
-    S.els.fType = h("select", { "aria-label": "Filter by activity type" });
     S.els.fStatus = h("select", { "aria-label": "Filter by status" });
     S.els.fRag = h("select", { "aria-label": "Filter by RAG" });
-    [S.els.fPillar, S.els.fType, S.els.fStatus, S.els.fRag].forEach(function (s) {
+    [S.els.fPillar, S.els.fStatus, S.els.fRag].forEach(function (s) {
       s.addEventListener("change", function () {
-        setFilter({ pillar: S.els.fPillar.value, type: S.els.fType.value, status: S.els.fStatus.value, rag: S.els.fRag.value });
+        setFilter({ pillar: S.els.fPillar.value, status: S.els.fStatus.value, rag: S.els.fRag.value });
       });
     });
+    S.els.mType = multiPick("Filter by activity type", "All types", function (v) { setFilter({ type: v }); });
+    S.els.mTopic = multiPick("Filter by topic", "All topics", function (v) { setFilter({ topics: v }); });
     var sb = h("div", { class: "search-box poap-search" });
     sb.innerHTML = ICON.search;
     S.els.fQ = h("input", { type: "search", placeholder: "Search activities, topics, owners…", "aria-label": "Search", autocomplete: "off" });
@@ -2233,7 +2289,7 @@
     S.els.fReset = h("button", { type: "button", class: "btn btn-outline btn-sm", text: "Reset", title: "Clear all filters" });
     S.els.fReset.addEventListener("click", function () { resetFilters(); });
     S.els.fInfo = h("div", { class: "poap-finfo" });
-    fl.appendChild(labelled("Pillar", S.els.fPillar)); fl.appendChild(labelled("Activity type", S.els.fType));
+    fl.appendChild(labelled("Pillar", S.els.fPillar)); fl.appendChild(labelledDiv("Activity type", S.els.mType.el)); fl.appendChild(labelledDiv("Topic", S.els.mTopic.el));
     fl.appendChild(labelled("Status", S.els.fStatus)); fl.appendChild(labelled("RAG", S.els.fRag));
     fl.appendChild(sb); fl.appendChild(S.els.fReset); fl.appendChild(S.els.fInfo);
     root.appendChild(fl);
@@ -2266,6 +2322,13 @@
     S.views[S.view].resize();
   }
 
+  // Topic choices: the topics of the activities (and milestones) in the chosen pillar; ticked topics that are no longer offered drop out
+  function refreshTopicOptions() {
+    var M = S.model, tps = {};
+    M.bars.forEach(function (b) { if (b.topic && !b.isHol && (!S.filters.pillar || b.pillar === S.filters.pillar || b.pillar === "Cross-cutting")) tps[b.topic] = 1; });
+    M.ms.forEach(function (m) { if (m.topic && (!S.filters.pillar || !m.pillar || m.pillar === S.filters.pillar)) tps[m.topic] = 1; });
+    S.filters.topics = S.els.mTopic.set(Object.keys(tps).sort(function (a, b) { return a.localeCompare(b); }), S.filters.topics);
+  }
   function updateChrome() {
     var M = S.model;
     S.els.ribbon.style.display = M.sample ? "" : "none";
@@ -2277,11 +2340,12 @@
     M.bars.forEach(function (b) { present[b.type] = 1; pp[b.pillar] = 1; });
     M.ms.forEach(function (m) { if (m.pillar) pp[m.pillar] = 1; });
     fillSelect(S.els.fPillar, M.pillars.map(function (p) { return p.name; }).filter(function (n) { return pp[n]; }), S.filters.pillar, "All pillars");
-    fillSelect(S.els.fType, M.types.map(function (p) { return p.name; }).filter(function (n) { return present[n]; }), S.filters.type, "All types");
+    S.filters.type = S.els.mType.set(M.types.map(function (p) { return p.name; }).filter(function (n) { return present[n]; }), S.filters.type);
+    refreshTopicOptions();
     var st = {}; M.bars.forEach(function (b) { st[b.status] = 1; });
     fillSelect(S.els.fStatus, STATUSES.filter(function (s) { return st[s]; }).concat(Object.keys(st).filter(function (s) { return STATUSES.indexOf(s) < 0; })), S.filters.status, "All statuses");
     fillSelect(S.els.fRag, RAGS, S.filters.rag, "All RAG");
-    S.filters.pillar = S.els.fPillar.value; S.filters.type = S.els.fType.value; S.filters.status = S.els.fStatus.value; S.filters.rag = S.els.fRag.value;
+    S.filters.pillar = S.els.fPillar.value; S.filters.status = S.els.fStatus.value; S.filters.rag = S.els.fRag.value;
     if (S.els.fQ.value.trim() !== S.filters.q) S.els.fQ.value = S.filters.q;
   }
   function updateKpis() {
@@ -2301,7 +2365,7 @@
     } else html += '<span class="poap-kpi k-next is-none"><span class="poap-kn"><b>—</b><span class="poap-kn-t">No upcoming milestone</span></span></span>';
     S.els.kpis.innerHTML = html;
     S.els.fInfo.innerHTML = (S.view === "p2p") ? "<b>" + S.fp.length + "</b> of " + M.p2p.length + " flows" : "<b>" + k.bars + "</b> of " + k.total + " activities";
-    var anyF = S.filters.pillar || S.filters.type || S.filters.status || S.filters.rag || S.filters.q || S.p2pF.topic || S.p2pF.status || S.p2pF.result || S.p2pF.sys.length;
+    var anyF = S.filters.pillar || S.filters.type.length || S.filters.topics.length || S.filters.status || S.filters.rag || S.filters.q || S.p2pF.topic || S.p2pF.status || S.p2pF.result || S.p2pF.sys.length;
     S.els.fReset.disabled = !anyF;
     S.els.filters.classList.toggle("is-p2p", S.view === "p2p");
   }
@@ -2376,9 +2440,11 @@
   function setFilter(part) {
     if (!part) return;
     var f = S.filters;
-    ["pillar", "type", "status", "rag", "q"].forEach(function (k) { if (part[k] != null) f[k] = String(part[k]); });
+    ["pillar", "status", "rag", "q"].forEach(function (k) { if (part[k] != null) f[k] = String(part[k]); });
+    ["type", "topics"].forEach(function (k) { if (part[k] != null) f[k] = (Array.isArray(part[k]) ? part[k] : part[k] === "" ? [] : [part[k]]).map(String); });   // a single name or a list
     if (S.model) {
-      S.els.fPillar.value = f.pillar; S.els.fType.value = f.type; S.els.fStatus.value = f.status; S.els.fRag.value = f.rag;
+      S.els.fPillar.value = f.pillar; S.els.fStatus.value = f.status; S.els.fRag.value = f.rag;
+      f.type = S.els.mType.set(S.els.mType.opts, f.type); refreshTopicOptions();
       if (S.els.fQ.value.trim() !== f.q) S.els.fQ.value = f.q;
     }
     if (part.topic != null) S.p2pF.topic = part.topic;
@@ -2388,10 +2454,11 @@
     refreshAll();
   }
   function resetFilters(silentRender) {
-    S.filters = { pillar: "", type: "", status: "", rag: "", q: "" };
+    S.filters = { pillar: "", type: [], topics: [], status: "", rag: "", q: "" };
     S.p2pF = { topic: "", status: "", result: "", sys: [] };
     if (S.model) {
-      S.els.fPillar.value = ""; S.els.fType.value = ""; S.els.fStatus.value = ""; S.els.fRag.value = ""; S.els.fQ.value = "";
+      S.els.mType.set(S.els.mType.opts, []); S.els.mTopic.set(S.els.mTopic.opts, []);
+      S.els.fPillar.value = ""; S.els.fStatus.value = ""; S.els.fRag.value = ""; S.els.fQ.value = "";
       applyFilters(); updateKpis();
       S.dirty = { roadmap: true, poap: true, p2p: true };
       if (!silentRender && visible()) S.views[S.view].render();
