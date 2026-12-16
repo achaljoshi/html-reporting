@@ -2091,7 +2091,8 @@
   }
   // Multi-select checkbox dropdown (same look as the Weekly / Monthly period picker). Nothing ticked = no filter (everything shows).
   var msOpenList = [];
-  function closeAllMs(except) { msOpenList.forEach(function (m) { if (m !== except) m.close(); }); }
+  function msFlag() { if (S.els.filters) S.els.filters.classList.toggle("has-open", msOpenList.some(function (m) { return m.isOpen(); })); }   // lifts the filter bar above the roadmap's sticky headers while a list is open
+  function closeAllMs(except) { msOpenList.forEach(function (m) { if (m !== except) m.close(); }); msFlag(); }
   var msGlobalBound = false;
   function multiPick(ariaLabel, allLabel, onChange) {
     var api = { opts: [], sel: [] };
@@ -2109,6 +2110,7 @@
       btn.innerHTML = '<span class="ms-t">' + esc(n === 0 ? allLabel : n === 1 ? api.sel[0] : n + " selected") + '</span><span aria-hidden="true">\u25BE</span>';
       btn.classList.toggle("is-on", n > 0);
     }
+    api.isOpen = function () { return !pop.hidden; };
     api.close = function () { pop.hidden = true; btn.setAttribute("aria-expanded", "false"); };
     api.set = function (opts, sel) {
       api.opts = opts.slice(); api.sel = (sel || []).filter(function (v) { return opts.indexOf(v) >= 0; });
@@ -2131,7 +2133,7 @@
     }
     bAll.addEventListener("click", function () { setAll(true); });
     bNone.addEventListener("click", function () { setAll(false); });
-    btn.addEventListener("click", function (e) { e.stopPropagation(); var open = pop.hidden; closeAllMs(api); pop.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); });
+    btn.addEventListener("click", function (e) { e.stopPropagation(); var open = pop.hidden; closeAllMs(api); pop.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); msFlag(); });
     pop.addEventListener("click", function (e) { e.stopPropagation(); });
     msOpenList.push(api);
     if (!msGlobalBound) {

@@ -373,6 +373,10 @@ test('POAP: activity type and topic are multi-select checkbox filters that combi
   await expect(type.locator('.ms-pop')).toBeVisible();
   const boxes = type.locator('.ms-list input');
   expect(await boxes.count()).toBeGreaterThan(2);
+  // the open list is on top of the roadmap and its sticky headers: every point of it is hit by the list, nothing is painted over it
+  await page.evaluate(() => window.scrollTo(0, 260));
+  const covered = await page.evaluate(() => { const r = document.querySelector('.poap-f .ms-pop:not([hidden])').getBoundingClientRect(), bad = []; for (let y = r.top + 6; y < Math.min(r.bottom - 4, innerHeight - 2); y += 12) { const e = document.elementFromPoint(r.left + r.width / 2, y); if (!e || !e.closest('.ms-pop')) bad.push(Math.round(y)); } return bad; });
+  expect(covered).toEqual([]);
   await boxes.nth(0).check(); const a = await count();
   await expect(type.locator('.ms-btn')).not.toContainText('All types');
   expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(total);
