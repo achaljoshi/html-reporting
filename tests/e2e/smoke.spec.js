@@ -163,6 +163,15 @@ test('first visit shows no data, no demo button, and offers the sample zip; stal
   await expect(page.locator('#view-programme')).toContainText('Load your program data');
   await expect(page.locator('[data-load="sample"]')).toHaveCount(0);
   await expect(page.locator('a[href="samples/ATS_Program_SAMPLE.zip"]')).toBeVisible();
+  // first-time viewers get a short "how to open your data" note, collapsed by default, that expands with the steps
+  const help = page.locator('.sx-viewer-help');
+  await expect(help.locator('summary')).toContainText('For viewers: how to open your data');
+  expect(await help.evaluate((e) => e.open)).toBe(false);                        // collapsed by default
+  await help.locator('summary').click();
+  expect(await help.evaluate((e) => e.open)).toBe(true);
+  await expect(help).toContainText('Chrome');
+  await expect(help).toContainText('nothing is uploaded');
+  await expect(help.locator('a[href="docs/FOR_VIEWERS.md"]')).toHaveCount(1);
   // an older version saved demo data in the browser: it must not come back
   await page.evaluate(async () => {
     await ATS.loadPersisted();

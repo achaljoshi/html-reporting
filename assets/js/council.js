@@ -249,7 +249,16 @@
       <div class="sx-eyebrow">${ATS.dom.esc(title || "ATS")}</div><h2 style="margin:6px 0 8px">Load your program data</h2>
       <p class="text-sub" style="line-height:1.6;margin:0">Pick the folder that holds your <b>ATS_Weekly_Data.xlsx</b>, <b>ATS_POAP.xlsx</b> and <b>ATS RAID Log.xlsx</b>. Everything is read locally on this machine — nothing is uploaded.</p>
       <div class="row"><button class="btn btn-primary" data-load="folder">Load program folder</button><button class="btn btn-outline" data-load="files">Choose files…</button></div>
-      <p class="text-sub" style="margin:14px 0 0;font-size:13px">Just want to look around? <a href="samples/ATS_Program_SAMPLE.zip" download>Download the fictional sample data</a> (a zip), unzip it, then choose the unzipped <b>ATS_Program_SAMPLE</b> folder above.</p></div>`;
+      <p class="text-sub" style="margin:14px 0 0;font-size:13px">Just want to look around? <a href="samples/ATS_Program_SAMPLE.zip" download>Download the fictional sample data</a> (a zip), unzip it, then choose the unzipped <b>ATS_Program_SAMPLE</b> folder above.</p>
+      <details class="sx-viewer-help" style="margin:16px 0 0;border-top:1px solid var(--line);padding-top:12px">
+        <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--navy)">For viewers: how to open your data</summary>
+        <ol class="text-sub" style="margin:10px 0 0;padding-left:20px;line-height:1.7;font-size:13px">
+          <li>Open this page in <b>Chrome</b> or <b>Edge</b>.</li>
+          <li>Find your data folder — the one your team shares (a SharePoint / OneDrive folder synced to this computer, or a shared drive). It has one sub-folder per portfolio, each holding <b>ATS_Weekly_Data.xlsx</b> and, if used, <b>ATS_POAP.xlsx</b> and <b>ATS RAID Log.xlsx</b>.</li>
+          <li>Click <b>Load program folder</b> above and pick that folder.</li>
+        </ol>
+        <p class="text-sub" style="margin:8px 0 0;font-size:12.5px">Your files are read <b>on your own computer</b> — nothing is uploaded and no one else sees your data. It stays loaded next time you open this page; click <b>Refresh data</b> (left) after the workbooks change. Full guide: <a href="docs/FOR_VIEWERS.md" target="_blank" rel="noopener">FOR_VIEWERS.md</a>.</p>
+      </details></div>`;
   };
   ATS.wireEmptyCard = function (rootEl) {
     rootEl.querySelectorAll("[data-load]").forEach((b) => (b.onclick = () => ATS.shell.load(b.dataset.load)));
