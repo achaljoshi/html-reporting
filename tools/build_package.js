@@ -76,6 +76,12 @@ if (process.env.NO_SINGLE_FILE !== '1') {
   fs.writeFileSync(singleHtml, html);
   fs.writeFileSync(path.join(dist, 'Open ATS Dashboard.bat'), launcher('ATS_Dashboard.html'));
   console.log(`single file  ${path.relative(root, singleHtml)} (${(fs.statSync(singleHtml).size / 1024 / 1024).toFixed(1)} MB) + Open ATS Dashboard.bat`);
+  // the ready-to-share zip: just the single-file app + its launcher, at the zip root (-j drops the folder paths).
+  // It matches dist/*.zip, so the CI "package" job attaches it to the GitHub Release on a version tag; hand this one to end users.
+  const offlineZip = path.join(dist, 'ATS_Dashboard_offline.zip');
+  fs.rmSync(offlineZip, { force: true });
+  cp.execFileSync('zip', ['-qjX', offlineZip, singleHtml, path.join(dist, 'Open ATS Dashboard.bat')]);
+  console.log(`offline zip  ${path.relative(root, offlineZip)} (ATS_Dashboard.html + Open ATS Dashboard.bat — share this with end users)`);
 }
 
 fs.writeFileSync(path.join(dir, 'HOSTING.txt'), `ATS Dashboard ${version}
