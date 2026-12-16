@@ -54,13 +54,29 @@ if (OBFUSCATE) {
 
 // ---- Windows launcher: double-click to open the dashboard in the default browser (same as opening index.html) ----
 // %~dp0 is the folder this .bat lives in, so it works wherever the folder is unzipped. CRLF line endings for Windows.
-const bat = [
-  '@echo off',
-  'rem Opens the ATS Dashboard in your default web browser. Double-click this file.',
-  'start "" "%~dp0index.html"',
-  '',
-].join('\r\n');
-fs.writeFileSync(path.join(dir, 'Open ATS Dashboard.bat'), bat);
+const launcher = (target) => ['@echo off', 'rem Opens the ATS Dashboard in your default web browser. Double-click this file.', `start "" "%~dp0${target}"`, ''].join('\r\n');
+fs.writeFileSync(path.join(dir, 'Open ATS Dashboard.bat'), launcher('index.html'));
+
+// ---- single-file build: one self-contained ATS_Dashboard.html (all CSS + JS inlined, app JS already obfuscated above) ----
+// This is the closest equivalent to a Java "one .jar + a launcher .bat": a single bundled artifact that double-clicks and runs,
+// with nothing beside it. It loads the user's own Excel folder like the multi-file build; the "download sample data" look-around
+// link cannot work from a single file (the sample zip, templates and docs are separate files, only in the folder/zip build).
+if (process.env.NO_SINGLE_FILE !== '1') {
+  let html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  const cssRe = /[ \t]*<link rel="stylesheet" href="([^"]+)">\n?/g, jsRe = /[ \t]*<script src="([^"]+)"><\/script>\n?/g;
+  const want = { css: (html.match(cssRe) || []).length, js: (html.match(jsRe) || []).length };   // how many tags to inline, counted on the original
+  const guard = (s) => s.replace(/<\/(script|style)/gi, '<\\/$1');   // keep an inlined "</script>"/"</style>" in a string from ending the tag
+  const inlineOne = (rel) => guard(fs.readFileSync(path.join(dir, rel), 'utf8'));
+  // String.replace does not rescan inserted text, so library/app code that merely contains a tag-like string is never matched.
+  let got = { css: 0, js: 0 };
+  html = html.replace(cssRe, (m, href) => { got.css++; return `<style>\n${inlineOne(href)}\n</style>\n`; });
+  html = html.replace(jsRe, (m, src) => { got.js++; return `<script>\n${inlineOne(src)}\n</script>\n`; });
+  if (got.css !== want.css || got.js !== want.js) { console.error(`single-file: inlined ${got.css}/${want.css} styles and ${got.js}/${want.js} scripts`); process.exit(1); }
+  const singleHtml = path.join(dist, 'ATS_Dashboard.html');
+  fs.writeFileSync(singleHtml, html);
+  fs.writeFileSync(path.join(dist, 'Open ATS Dashboard.bat'), launcher('ATS_Dashboard.html'));
+  console.log(`single file  ${path.relative(root, singleHtml)} (${(fs.statSync(singleHtml).size / 1024 / 1024).toFixed(1)} MB) + Open ATS Dashboard.bat`);
+}
 
 fs.writeFileSync(path.join(dir, 'HOSTING.txt'), `ATS Dashboard ${version}
 
