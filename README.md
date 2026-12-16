@@ -22,7 +22,7 @@ The **Portfolio** dropdown (top bar) switches Monthly Council / Weekly Report / 
 | **Present** | open `index.html` |
 
 ## 1. Open it
-Double-click **`index.html`** (Chrome or Edge). It opens with **sample data** — five fictional portfolios — and an amber *SAMPLE DATA* tag (bottom-right).
+Double-click **`index.html`** (Chrome or Edge). It opens **blank** — the page is the app, not the data. Click **Load program folder** and pick your `ATS_Program` folder (or **Download the fictional sample data** on the welcome screen to look around). Your workbooks are read on your own computer and nothing is uploaded; the data is remembered in that browser for next time. People you share the published link with each load their own folder the same way — see [`docs/FOR_VIEWERS.md`](docs/FOR_VIEWERS.md), a one-page guide you can send them.
 
 ## 2. One design for every portfolio
 
@@ -193,6 +193,13 @@ The dashboard is a static site, so GitLab Pages can serve it; `.gitlab-ci.yml` p
 4. Add people as project members (Reporter is enough to view). Over https, "Load program folder" and "Refresh data" work in Chrome/Edge.
 
 **No runner?** On **gitlab.com** the shared runners are on by default (new accounts may have to verify identity first). On a **self-hosted** GitLab, or if the job stays *pending/stuck*, install a runner on any always-on machine: *Settings → CI/CD → Runners → New project runner* (copy the command it shows), then `gitlab-runner install && gitlab-runner start`. Give it the tag **`ats-pages`** (the job in `.gitlab-ci.yml` asks for that tag; remove the `tags:` line if you would rather use any runner) and choose the **shell** executor; the job is a single `echo`, so it runs on any shell, including Windows PowerShell, and needs no Node. A laptop that sleeps will leave the job pending until it wakes.
+
+### Packaging it to share (offline, with a double-click launcher)
+`node tools/build_package.js [version]` writes, into `dist/`:
+* **`ats-dashboard-<version>.zip`** — the whole static site (for GitLab Pages / any web host, or folder distribution), plus **`Open ATS Dashboard.bat`** (double-click on Windows to open `index.html` in the default browser) and a `HOSTING.txt`.
+* **`ATS_Dashboard.html`** + **`Open ATS Dashboard.bat`** — a **single self-contained file** with every script and stylesheet inlined. This is the closest equivalent to a Java "one `.jar` + a launcher `.bat`": one bundled artifact that double-clicks and runs, with nothing beside it. Hand over those two files (or just the `.html`, which opens on its own). The only thing it cannot do is the "download sample data" look-around link — that sample zip, and the `templates/`/`docs/`, are separate files that live only in the folder/zip build.
+
+The app's own JavaScript (`assets/js`) is **obfuscated** in both outputs — variable names shortened, comments and whitespace removed — so the shared copy is hard to read; it runs identically and your repository source is untouched. This deters casual copying but is **not** encryption: code a browser runs can always be read back by a determined person, so keep your readable source here. Run with `NO_OBFUSCATE=1` to ship readable files, or `NO_SINGLE_FILE=1` to skip the standalone `.html`. The obfuscation step fetches `terser` on demand via `npx` the first time (needs network once); nothing is added to `package.json`. Recipients need no install, build or server.
 
 ## 13. Attachments: pictures and Outlook emails inside the Excel files
 Put a screenshot (*Insert → Pictures*) or an email (*Insert → Object → Create from File*, tick *Display as icon*, or drag it from Outlook) on the row of a note, defect, TSR, milestone, risk, issue, decision or plan item. After **Refresh data** a paperclip appears next to that item; click it for the **Evidence viewer** (zoomable pictures, a readable email card with its own attachments, *Download*, *Save as .eml*, a gallery and keyboard shortcuts) and see everything in one place under **Appendix → Evidence library**. Details: `docs/HOW_TO_FILL_DATA.md` section 5.10. Email HTML is rendered in a locked-down frame (no scripts, no remote content).
