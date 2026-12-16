@@ -22,7 +22,7 @@ The **Portfolio** dropdown (top bar) switches Monthly Council / Weekly Report / 
 | **Present** | open `index.html` |
 
 ## 1. Open it
-Double-click **`index.html`** (Chrome or Edge). It opens **blank** — the page is the app, not the data. Click **Load program folder** and pick your `ATS_Program` folder (or **Download the fictional sample data** on the welcome screen to look around). Your workbooks are read on your own computer and nothing is uploaded; the data is remembered in that browser for next time. People you share the published link with each load their own folder the same way — see [`docs/FOR_VIEWERS.md`](docs/FOR_VIEWERS.md), a one-page guide you can send them.
+Double-click **`index.html`** (Chrome or Edge). It opens **blank** — the page is the app, not the data. Click **Load program folder** and pick your `ATS_Program` folder (or **Download the fictional sample data** on the welcome screen to look around). Your workbooks are read on your own computer and nothing is uploaded; the data is remembered in that browser for next time. People you share the published link with each load their own folder the same way — see [`docs/FOR_VIEWERS.md`](docs/FOR_VIEWERS.md), a one-page guide you can send them. A **dark / light** toggle sits at the bottom of the sidebar; it follows your operating system by default and remembers your choice per browser.
 
 ## 2. One design for every portfolio
 

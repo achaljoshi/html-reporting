@@ -237,11 +237,13 @@
       if (!prefix || k.startsWith(prefix)) { try { charts[k].destroy(); } catch (e) {} delete charts[k]; }
     });
   };
+  // read a CSS custom property off :root (so Chart.js canvases, which can't use CSS vars, follow the theme)
+  ATS.cssVar = function (name, fallback) { try { const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim(); return v || fallback; } catch (e) { return fallback; } };
   ATS.chartBase = function () {
     return {
       maintainAspectRatio: false,
       animation: { duration: 350 },
-      plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 11 }, color: "#475467" } }, tooltip: { backgroundColor: "#0f1c3f", padding: 10, cornerRadius: 8 } },
+      plugins: { legend: { labels: { boxWidth: 10, boxHeight: 10, usePointStyle: true, font: { size: 11 }, color: ATS.cssVar("--text-2", "#475467") } }, tooltip: { backgroundColor: "#0f1c3f", padding: 10, cornerRadius: 8 } },
     };
   };
 

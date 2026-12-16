@@ -7,7 +7,7 @@
   const D = ATS.date, N = ATS.num, R = ATS.rag, K = ATS.kpi, esc = ATS.dom.esc, ml = ATS.dom.ml;
   const U = (ATS.ui = {});
 
-  U.C = { teal: "#0ea5a0", navy: "#1b2a4a", indigo: "#6366f1", amber: "#f5a524", red: "#ef4444", green: "#22c55e", slate: "#94a3b8", sky: "#38bdf8", violet: "#8b5cf6", grid: "#eef1f6" };
+  U.C = { teal: "#0ea5a0", navy: "#1b2a4a", indigo: "#6366f1", amber: "#f5a524", red: "#ef4444", green: "#22c55e", slate: "#94a3b8", sky: "#38bdf8", violet: "#8b5cf6", get grid() { return ATS.cssVar("--fill", "#eef1f6"); } };
   U.ragLetter = (r) => ({ Green: "G", Amber: "A", Red: "R" }[r] || "–");
 
   U.ragBadge = function (res, label) {
@@ -119,7 +119,7 @@
   };
 
   // common chart option fragments
-  U.axes = (o) => Object.assign({ x: { grid: { display: false }, ticks: { color: "#667085", font: { size: 11 } } }, y: { grid: { color: U.C.grid }, ticks: { color: "#667085", font: { size: 11 } }, beginAtZero: true } }, o || {});
+  U.axes = (o) => { const tick = ATS.cssVar("--sub", "#667085"); return Object.assign({ x: { grid: { display: false }, ticks: { color: tick, font: { size: 11 } } }, y: { grid: { color: U.C.grid }, ticks: { color: tick, font: { size: 11 } }, beginAtZero: true } }, o || {}); };
   U.base = () => ATS.chartBase();
   U.shortWeek = (we) => D.fmt(we, false);
 
