@@ -132,7 +132,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
       ${many ? `<button class="btn btn-outline" id="tm-pullall" ${V.busy ? "disabled" : ""} title="Pull every dashboard">Pull all</button>` : ""}
       <button class="btn btn-outline" id="tm-import">Import file…</button>
       <button class="btn btn-outline" id="tm-export" ${T.allCases().length ? "" : "disabled"} title="Writes ATS_Test_Management.xlsx with every dashboard and its data: put it in your SharePoint folder so everyone sees the same numbers">Export snapshot</button>
-      <input type="file" id="tm-file" accept=".xlsx,.xls,.csv,.json" style="display:none">`;
+      <input type="file" id="tm-file" accept=".xlsx,.xls,.csv,.json" style="display:none">${ATS.help ? ATS.help.btn("overview", { label: "Setup help" }) : ""}`;
     $("#tm-alert").innerHTML = (V.busy ? `<div class="tm-note" id="tm-progress">${esc(V.progress)}</div>` : "") + (V.err ? `<div class="tm-alert"><b>${esc(V.err.title)}</b><ul>${V.err.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><button class="btn btn-outline btn-sm" id="tm-toset">Open Settings</button> <button class="btn btn-outline btn-sm" id="tm-errx">Dismiss</button></div>` : "");
     $("#tm-boards").innerHTML = boardBar() + (V.edit ? editor() : "");
     $("#tm-tabs").innerHTML = TABS.map(([id, label]) => `<button class="${V.tab === id ? "active" : ""}" data-tab="${id}">${label}</button>`).join("");
@@ -149,7 +149,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     const jira = S.get("jira"), ok = jira.baseUrl || jira.connectorUrl, d = D.active();
     return `<div class="card card-pad sx-load-card"><div class="sx-eyebrow">${esc(d.name)}</div><h2 style="margin:6px 0 8px">No test cases yet</h2>
       <p class="text-sub" style="line-height:1.6;margin:0">${ok ? `Jira is configured. Press <b>Pull from Jira</b> to read the test cases for <b>${esc(d.name)}</b>.` : "First set up Jira in <b>Settings</b> (URL and token), then press <b>Pull from Jira</b>."} Use <b>Edit dashboard</b> to choose which labels, projects or JQL this dashboard uses. You can also <b>Import file</b>: a snapshot written by <i>Export snapshot</i>, or a Jira CSV/JSON export. Snapshot files found in your program folder are loaded automatically.</p>
-      <div class="row"><button class="btn btn-primary" data-act="pull">Pull from Jira</button><button class="btn btn-outline" data-act="editboard">Edit dashboard</button><button class="btn btn-outline" data-act="settings">Open Settings</button><button class="btn btn-outline" data-act="import">Import file…</button></div></div>`;
+      <div class="row"><button class="btn btn-primary" data-act="pull">Pull from Jira</button><button class="btn btn-outline" data-act="editboard">Edit dashboard</button><button class="btn btn-outline" data-act="settings">Open Settings</button><button class="btn btn-outline" data-act="import">Import file…</button>${ATS.help ? ATS.help.btn("overview", { label: "How to set up" }) : ""}</div></div>`;
   }
 
   // ---- dashboards: switcher bar and editor
@@ -167,7 +167,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     return `<div class="card card-pad tm-editor"><div class="tm-ehead"><div><div class="sx-eyebrow">${V.isNew ? "New dashboard" : "Edit dashboard"}</div><h3>${esc(d.name)}</h3></div><button class="btn btn-outline btn-sm" data-act="edcancel">Cancel</button></div>
       <div class="tm-egrid">${F("ed-name", "Name", d.name, 'maxlength="60"')}${F("ed-desc", "What is it for? (optional)", d.description, 'maxlength="240"')}
         <div class="tm-ef"><span>Colour</span><div class="tm-swatches">${D.COLORS.map((c) => `<button type="button" class="tm-sw ${c === d.color ? "on" : ""}" data-color="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join("")}</div></div></div>
-      <h4>How are its test cases found?</h4>
+      <h4>How are its test cases found? ${ATS.help ? ATS.help.btn("queries") : ""}</h4>
       <div class="tm-mode"><label><input type="radio" name="ed-mode" value="builder" ${s.mode === "builder" ? "checked" : ""}> Build from labels, projects and components</label><label><input type="radio" name="ed-mode" value="jql" ${s.mode === "jql" ? "checked" : ""}> Write my own JQL</label></div>
       <div id="ed-builder" ${s.mode === "builder" ? "" : "hidden"}><div class="tm-egrid">${F("ed-projects", "Jira projects", s.projects, 'placeholder="ABC, DEF (empty = any)"')}${F("ed-types", "Issue types", s.issueTypes, 'placeholder="Test"')}
         ${F("ed-labels", "Labels", s.labels, 'placeholder="payments, regression"')}<label class="tm-ef"><span>A test needs</span><select id="ed-lmode"><option value="any" ${s.labelMode === "any" ? "selected" : ""}>any of these labels</option><option value="all" ${s.labelMode === "all" ? "selected" : ""}>all of these labels</option></select></label>

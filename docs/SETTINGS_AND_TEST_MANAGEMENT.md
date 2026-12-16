@@ -1,6 +1,8 @@
 # Settings, Jira / Confluence and Test Management
 
 > **New to this? Start with [JIRA_SETUP.md](JIRA_SETUP.md)**, a step-by-step guide from an empty setup to your first pull.
+>
+> **In-app help:** every item on Settings and Test Management has a small **?** button, and a **Setup help** button opens the same guide inside the app (where to find the Jira/Confluence token, how to write the JQL, a query cookbook, mapping, dashboards, sharing).
 
 The dashboard has two extra pages: **Settings** (Setup) and **Test Management** (Quality). Everything runs in the browser; nothing is stored on a server. Your tokens stay in your browser.
 
