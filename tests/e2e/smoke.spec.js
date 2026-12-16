@@ -356,3 +356,114 @@ test('Test Execution Progress: Execution % column replaces Designed, and the Upd
   expect(we.length).toBe(2);
   expect(errors).toEqual([]);
 });
+
+test('POAP: every filter (activity type, topic, pillar, status, RAG and the flow filters) is a multi-select checkbox list that combines', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => ATS.setPortfolio('Self Assessment'));
+  await page.locator('.nav-item[data-view="poap"]').click();
+  const info = page.locator('.poap-finfo'), filters = page.locator('.poap-filters');
+  await expect(info).toContainText('activities');
+  const count = async () => +(await info.locator('b').innerText());
+  const total = await count();
+  const pick = (label) => filters.locator('.poap-f', { hasText: label }).locator('.ms');
+  const type = pick('Activity type'), topic = pick('Topic');
+  await expect(type.locator('.ms-btn')).toContainText('All types'); await expect(topic.locator('.ms-btn')).toContainText('All topics');
+  // one type
+  await type.locator('.ms-btn').click();
+  await expect(type.locator('.ms-pop')).toBeVisible();
+  const boxes = type.locator('.ms-list input');
+  expect(await boxes.count()).toBeGreaterThan(2);
+  // the open list is on top of the roadmap and its sticky headers: every point of it is hit by the list, nothing is painted over it
+  await page.evaluate(() => window.scrollTo(0, 260));
+  const covered = await page.evaluate(() => { const r = document.querySelector('.poap-f .ms-pop:not([hidden])').getBoundingClientRect(), bad = []; for (let y = r.top + 6; y < Math.min(r.bottom - 4, innerHeight - 2); y += 12) { const e = document.elementFromPoint(r.left + r.width / 2, y); if (!e || !e.closest('.ms-pop')) bad.push(Math.round(y)); } return bad; });
+  expect(covered).toEqual([]);
+  await boxes.nth(0).check(); const a = await count();
+  await expect(type.locator('.ms-btn')).not.toContainText('All types');
+  expect(a).toBeGreaterThan(0); expect(a).toBeLessThan(total);
+  // a second type: the two add up
+  await boxes.nth(1).check(); const ab = await count();
+  await boxes.nth(0).uncheck(); const b = await count();
+  expect(ab).toBe(a + b);
+  await expect(type.locator('.ms-btn')).toContainText(await boxes.nth(1).evaluate((e) => e.value));
+  await boxes.nth(0).check();
+  await expect(type.locator('.ms-btn')).toContainText('2 selected');
+  // topics: pick one (the list stays open while ticking); filters combine with the type
+  await topic.locator('.ms-btn').click();
+  await expect(type.locator('.ms-pop')).toBeHidden();                                   // opening another list closes this one
+  const tb = topic.locator('.ms-list input');
+  expect(await tb.count()).toBeGreaterThan(2);
+  await tb.nth(0).check(); const t1 = await count();
+  expect(t1).toBeLessThanOrEqual(ab);
+  await tb.nth(1).check(); const t12 = await count();
+  expect(t12).toBeGreaterThanOrEqual(t1);
+  await expect(topic.locator('.ms-btn')).toContainText('2 selected');
+  // Clear inside the list, then Reset for everything
+  await topic.locator('.ms-quick button', { hasText: 'Clear' }).click();
+  expect(await count()).toBe(ab);
+  await page.locator('.poap-top').click();                                              // click outside closes the list
+  await expect(topic.locator('.ms-pop')).toBeHidden();
+  await filters.locator('button', { hasText: 'Reset' }).click();
+  expect(await count()).toBe(total);
+  await expect(type.locator('.ms-btn')).toContainText('All types');
+  expect(await page.evaluate(() => JSON.stringify(ATS.poap.getFilters().filters))).toBe('{"pillar":[],"type":[],"topics":[],"status":[],"rag":[],"q":""}');
+  // the other filters are the same kind of list: pillar, status and RAG add up too
+  for (const label of ['Pillar', 'Status', 'RAG']) {
+    const ctl = pick(label);
+    await ctl.locator('.ms-btn').click();
+    await expect(ctl.locator('.ms-pop')).toBeVisible();
+    const cbs = ctl.locator('.ms-list input'), n = await cbs.count();
+    if (n < 2) { await page.locator('.poap-top').click(); continue; }
+    await cbs.nth(0).check(); const c0 = await count();
+    await cbs.nth(0).uncheck(); await cbs.nth(1).check(); const c1 = await count();
+    await cbs.nth(0).check(); const both = await count();
+    expect(both).toBeGreaterThanOrEqual(Math.max(c0, c1)); expect(both).toBeLessThanOrEqual(total);
+    await expect(ctl.locator('.ms-btn')).toContainText('2 selected');
+    await ctl.locator('.ms-quick button', { hasText: 'Clear' }).click();
+    expect(await count()).toBe(total);
+    await page.locator('.poap-top').click();
+    await expect(ctl.locator('.ms-pop')).toBeHidden();
+  }
+  // the status chips at the top toggle that status in and out of the same list
+  const done = page.locator('.poap-kpi.k-done');
+  await done.click(); expect(await page.evaluate(() => ATS.poap.getFilters().filters.status)).toEqual(['Complete']);
+  await page.locator('.poap-kpi.k-prog').click(); expect((await page.evaluate(() => ATS.poap.getFilters().filters.status)).sort()).toEqual(['Complete', 'In Progress']);
+  await page.locator('.poap-kpi.k-done').click(); expect(await page.evaluate(() => ATS.poap.getFilters().filters.status)).toEqual(['In Progress']);
+  await filters.locator('button', { hasText: 'Reset' }).click();
+  // the API takes one name or a list, and the legend under the roadmap toggles types in and out of the same selection
+  const names = await type.locator('.ms-list input').evaluateAll((els) => els.map((e) => e.value));
+  const getType = () => page.evaluate(() => ATS.poap.getFilters().filters.type);
+  await page.evaluate((n) => ATS.poap.setFilter({ type: [n[0], n[1]] }), names); expect(await getType()).toEqual([names[0], names[1]]);
+  await page.evaluate((n) => ATS.poap.setFilter({ type: n[2] }), names); expect(await getType()).toEqual([names[2]]);
+  await page.evaluate(() => ATS.poap.setFilter({ type: '' })); expect(await getType()).toEqual([]);
+  await page.locator('.poap-vsw button', { hasText: 'Roadmap' }).click();
+  const leg = page.locator('.poap-leg-i[data-type]');
+  if (await leg.count() > 1) {
+    const n0 = await leg.nth(0).getAttribute('data-type'), n1 = await leg.nth(1).getAttribute('data-type');
+    await leg.nth(0).click(); expect(await getType()).toEqual([n0]);
+    await page.locator('.poap-leg-i[data-type]').nth(1).click(); expect((await getType()).sort()).toEqual([n0, n1].sort());
+    await page.locator('.poap-leg-i[data-type]').nth(0).click(); expect(await getType()).toEqual([n1]);
+  }
+  // Integration Flows has its own lists (topic, status, result) of the same kind
+  await page.locator('.poap-vsw button', { hasText: 'Integration Flows' }).click();
+  const fcount = async () => +(await info.locator('b').innerText());
+  await expect(info).toContainText('flows');
+  const ftotal = await fcount();
+  const fpick = (label) => page.locator('.poap-pp-tb .poap-f', { hasText: label });
+  for (const label of ['Topic', 'Status']) {
+    const ctl = fpick(label);
+    await ctl.locator('.ms-btn').click();
+    await expect(ctl.locator('.ms-pop')).toBeVisible();
+    const cbs = ctl.locator('.ms-list input');
+    if (await cbs.count() < 2) { await page.locator('.poap-top').click(); continue; }
+    await cbs.nth(0).check(); const f0 = await fcount();
+    await cbs.nth(0).uncheck(); await cbs.nth(1).check(); const f1 = await fcount();
+    await cbs.nth(0).check(); const fb = await fcount();
+    expect(fb).toBe(f0 + f1);                                                           // flows have one topic / one status each, so two picks add up
+    expect(fb).toBeLessThanOrEqual(ftotal);
+    await page.locator('.poap-top').click();
+  }
+  await page.locator('.poap-pp-tb button', { hasText: 'Clear flow filters' }).click();
+  expect(await fcount()).toBe(ftotal);
+  expect(await page.evaluate(() => JSON.stringify(ATS.poap.getFilters().p2p))).toBe('{"topic":[],"status":[],"result":[],"sys":[]}');
+  expect(errors).toEqual([]);
+});

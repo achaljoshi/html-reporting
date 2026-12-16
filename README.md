@@ -205,4 +205,4 @@ Put a screenshot (*Insert → Pictures*) or an email (*Insert → Object → Cre
 * **Test Management** (sidebar → Quality): **Pull from Jira** reads your test cases and their status, then shows clickable charts (status, topic, portfolio, priority, trend), an execution heat-map and an Automation section. Every click shows the number of matching test cases and lists them.
 * Optional: feed the counts into the Weekly Report / Monthly Council *Test Execution Progress* KPI (Settings → Test mapping).
 * Clients need no Jira access: **Export snapshot** writes `ATS_Test_Management.xlsx`; keep it in the shared folder and it loads with the rest.
-* Full guide, including what to ask your Jira admin if the browser is blocked (CORS): `docs/SETTINGS_AND_TEST_MANAGEMENT.md`. Try it without Jira: `node samples/jira-demo/mock_jira.js`.
+* **Setting up Jira from scratch** (token, URL, JQL, mapping, dashboards, what to ask your Jira admin if the browser is blocked, troubleshooting): `docs/JIRA_SETUP.md`. Settings reference: `docs/SETTINGS_AND_TEST_MANAGEMENT.md`. Try it without Jira: `node samples/jira-demo/mock_jira.js`.
