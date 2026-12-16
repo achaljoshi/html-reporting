@@ -283,3 +283,37 @@ test('dashboard definitions in a snapshot reach a client who only loads the fold
   expect(await page.locator('.tm-tile2').count()).toBeGreaterThan(0);
   expect(errors).toEqual([]);
 });
+
+test('Setup help: instruction buttons open an in-app guide (token location, JQL cookbook, mapping) on Settings and Test Management', async ({ page }) => {
+  const errors = await open(page);
+  await nav(page, 'settings');
+  // every item has a help button
+  await expect(page.locator('[data-help="jira-token"]').first()).toBeVisible();
+  await expect(page.locator('[data-help="jira-jql"]').first()).toBeVisible();
+  await expect(page.locator('[data-help="jira-url"]').first()).toBeVisible();
+  // clicking the token "?" opens the modal scrolled to the token steps
+  await page.locator('[data-help="jira-token"]').first().click();
+  const modal = page.locator('.help-modal-back.open');
+  await expect(modal).toBeVisible();
+  await expect(modal.locator('.help-toc a.on')).toHaveText('Where to find your Jira token');
+  await expect(modal.locator('#help-jira-token')).toContainText('Personal Access Tokens');
+  await expect(modal.locator('#help-jira-token')).toContainText('Create token');
+  // the JQL cookbook is present with real examples
+  await modal.locator('.help-toc a[data-goto="queries"]').click();
+  await expect(modal.locator('.help-toc a.on')).toHaveText('Query cookbook (JQL examples)');
+  await expect(modal.locator('#help-queries .help-code').first()).toContainText('issuetype = Test');
+  await expect(modal.locator('#help-queries')).toContainText('fixVersion = "Release 3"');
+  // the CORS / connector topic is there too
+  await expect(modal.locator('#help-jira-cors')).toContainText('Could not reach the server');
+  // Escape closes it
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.help-modal-back.open')).toHaveCount(0);
+  // Test Management has a Setup help button that opens the overview
+  await nav(page, 'tests');
+  await page.locator('[data-help="overview"]').first().click();
+  await expect(page.locator('.help-modal-back.open')).toBeVisible();
+  await expect(page.locator('#help-overview')).toContainText('reads your test cases from Jira');
+  await page.locator('.help-close').click();
+  await expect(page.locator('.help-modal-back.open')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

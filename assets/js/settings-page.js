@@ -18,19 +18,20 @@
 
   // ---- small form builders (every input carries data-path; a secret carries data-secret)
   const val = (p) => S.get(p);
-  const input = (p, label, o) => { o = o || {}; return `<label class="st-f ${o.wide ? "wide" : ""}"><span>${esc(label)}</span><input type="${o.type || "text"}" data-path="${p}" value="${esc(val(p) || "")}" placeholder="${esc(o.ph || "")}" ${o.list ? `list="${o.list}"` : ""} autocomplete="off" spellcheck="false">${o.hint ? `<small>${o.hint}</small>` : ""}</label>`; };
-  const area = (p, label, o) => { o = o || {}; return `<label class="st-f wide"><span>${esc(label)}</span><textarea data-path="${p}" rows="${o.rows || 3}" placeholder="${esc(o.ph || "")}" spellcheck="false">${esc(val(p) || "")}</textarea>${o.hint ? `<small>${o.hint}</small>` : ""}</label>`; };
-  const select = (p, label, opts, o) => { o = o || {}; return `<label class="st-f ${o.wide ? "wide" : ""}"><span>${esc(label)}</span><select data-path="${p}" data-rerender="1">${opts.map(([v, t]) => `<option value="${esc(v)}" ${val(p) === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>${o.hint ? `<small>${o.hint}</small>` : ""}</label>`; };
+  const hbtn = (topic) => (ATS.help ? " " + ATS.help.btn(topic) : "");
+  const input = (p, label, o) => { o = o || {}; return `<label class="st-f ${o.wide ? "wide" : ""}"><span>${esc(label)}${o.help ? hbtn(o.help) : ""}</span><input type="${o.type || "text"}" data-path="${p}" value="${esc(val(p) || "")}" placeholder="${esc(o.ph || "")}" ${o.list ? `list="${o.list}"` : ""} autocomplete="off" spellcheck="false">${o.hint ? `<small>${o.hint}</small>` : ""}</label>`; };
+  const area = (p, label, o) => { o = o || {}; return `<label class="st-f wide"><span>${esc(label)}${o.help ? hbtn(o.help) : ""}</span><textarea data-path="${p}" rows="${o.rows || 3}" placeholder="${esc(o.ph || "")}" spellcheck="false">${esc(val(p) || "")}</textarea>${o.hint ? `<small>${o.hint}</small>` : ""}</label>`; };
+  const select = (p, label, opts, o) => { o = o || {}; return `<label class="st-f ${o.wide ? "wide" : ""}"><span>${esc(label)}${o.help ? hbtn(o.help) : ""}</span><select data-path="${p}" data-rerender="1">${opts.map(([v, t]) => `<option value="${esc(v)}" ${val(p) === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>${o.hint ? `<small>${o.hint}</small>` : ""}</label>`; };
   const check = (p, label, hint) => `<label class="st-check"><input type="checkbox" data-path="${p}" ${val(p) ? "checked" : ""}><span><b>${esc(label)}</b>${hint ? `<small>${hint}</small>` : ""}</span></label>`;
-  const secret = (svc, label) => `<label class="st-f"><span>${esc(label)}</span><input type="password" data-secret="${svc}" value="" placeholder="${S.secret(svc) ? "•••••••• saved for this session" : "Paste token here"}" autocomplete="new-password" spellcheck="false"></label>`;
+  const secret = (svc, label, help) => `<label class="st-f"><span>${esc(label)}${help ? hbtn(help) : ""}</span><input type="password" data-secret="${svc}" value="" placeholder="${S.secret(svc) ? "•••••••• saved for this session" : "Paste token here"}" autocomplete="new-password" spellcheck="false"></label>`;
   const result = (svc) => (V.res[svc] ? `<div class="st-res ${V.res[svc].ok ? "ok" : "bad"}"><b>${esc(V.res[svc].title)}</b>${V.res[svc].lines.length ? `<ul>${V.res[svc].lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}</div>` : "");
-  const card = (id, title, sub, body) => `<section class="card card-pad st-card" id="st-${id}"><div class="st-h"><div><h3>${esc(title)}</h3><div class="st-sub">${sub}</div></div></div>${body}</section>`;
+  const card = (id, title, sub, body, help) => `<section class="card card-pad st-card" id="st-${id}"><div class="st-h"><div><h3>${esc(title)}${help ? hbtn(help) : ""}</h3><div class="st-sub">${sub}</div></div></div>${body}</section>`;
 
   function render() {
     if (!rootEl || !rootEl.isConnected) return;
     const scroll = window.scrollY, active = document.activeElement && document.activeElement.dataset && (document.activeElement.dataset.path || document.activeElement.dataset.secret);
     rootEl.innerHTML = `<div class="sx-head"><div><div class="sx-eyebrow">Setup</div><h2>Settings</h2><div class="sx-sub">Where your Excel files live, and how the dashboard reaches Jira and Confluence. Saved in this browser as you type.</div></div>
-        <div class="sx-controls"><span class="st-saved" id="st-saved"></span></div></div>
+        <div class="sx-controls">${ATS.help ? ATS.help.btn("overview", { label: "Setup help" }) : ""}<span class="st-saved" id="st-saved"></span></div></div>
       <nav class="st-nav"><a href="#st-sharepoint" data-jump="sharepoint">SharePoint</a><a href="#st-jira" data-jump="jira">Jira</a><a href="#st-confluence" data-jump="confluence">Confluence</a><a href="#st-mapping" data-jump="mapping">Test mapping</a><a href="#st-files" data-jump="files">Settings file</a></nav>
       ${sharepoint()}${jira()}${confluence()}${mapping()}${files()}
       <datalist id="st-fields">${V.fields.map((f) => `<option value="${esc(f.id)}">${esc(f.name)}${f.custom ? " (custom)" : ""}</option>`).join("")}</datalist>`;
@@ -53,19 +54,19 @@
         <li>Everyone clicks <b>Sync</b> (or <b>Add shortcut to OneDrive</b>) at the top of the folder in SharePoint, so it appears on their computer and stays up to date.</li>
         <li>In this dashboard each person presses <b>Load program folder</b> and picks the synced folder, then <b>Refresh data</b> after each update.</li>
         <li>After pulling from Jira, press <b>Export snapshot</b> on the Test Management page and save <code>ATS_Test_Management.xlsx</code> into this folder. The test numbers then load with everything else, with no Jira login for viewers.</li>
-      </ol><p class="st-note">The dashboard does not sign in to SharePoint itself; reading the synced folder keeps your data inside your Microsoft 365 tenant and uses its permissions.</p></div>`);
+      </ol><p class="st-note">The dashboard does not sign in to SharePoint itself; reading the synced folder keeps your data inside your Microsoft 365 tenant and uses its permissions.</p></div>`, "sharepoint");
   }
 
   function jira() {
     const c = S.get("jira"), basic = c.authType === "basic";
     return card("jira", "Jira", "Jira Data Center / Server. The page calls Jira directly with your token.", `
-      <div class="st-grid">${input("jira.baseUrl", "Jira base URL", { ph: "https://jira.yourorg.com", wide: true, hint: "The address you use in the browser, with the context path if there is one (for example https://host/jira). No /browse/…" })}
-        ${select("jira.authType", "Sign in with", [["bearer", "Personal Access Token (recommended)"], ["basic", "Username + password or token"]])}
-        ${basic ? input("jira.username", "Username") : ""}${secret("jira", basic ? "Password or token" : "Personal Access Token")}
+      <div class="st-grid">${input("jira.baseUrl", "Jira base URL", { ph: "https://jira.yourorg.com", wide: true, help: "jira-url", hint: "The address you use in the browser, with the context path if there is one (for example https://host/jira). No /browse/…" })}
+        ${select("jira.authType", "Sign in with", [["bearer", "Personal Access Token (recommended)"], ["basic", "Username + password or token"]], { help: "jira-auth" })}
+        ${basic ? input("jira.username", "Username") : ""}${secret("jira", basic ? "Password or token" : "Personal Access Token", "jira-token")}
         ${check("jira.remember", "Remember the token on this device", "Off: forgotten when you close the tab. On: stored in this browser only. Do not tick on a shared computer.")}
-        ${area("jira.jql", "JQL: which issues are your test cases", { rows: 2, ph: "project in (ABC, DEF) AND issuetype = Test", hint: "Example: <code>project = ABC AND issuetype = Test</code>. Replace <code>project = KEY …</code> with your own." })}
-        ${input("jira.connectorUrl", "Connector URL (only if Jira blocks the browser)", { ph: "http://localhost:8787/jira", wide: true, hint: "Leave empty to call Jira directly. Otherwise run the connector (<code>tools/atlassian_connector.js</code>, see docs/JIRA_SETUP.md) and enter its address <b>ending in /jira</b>." })}</div>
-      <div class="row"><button class="btn btn-primary btn-sm" data-act="jira-test" ${V.busy.jira ? "disabled" : ""}>${V.busy.jira ? "Testing…" : "Test connection"}</button><button class="btn btn-outline btn-sm" data-act="jira-fields" ${V.busy.jirafields ? "disabled" : ""}>${V.busy.jirafields ? "Reading…" : "Discover fields"}</button>${V.fields.length ? `<span class="st-dim">${V.fields.length} fields loaded. Type in a field box below to pick one.</span>` : ""}</div>${result("jira")}`);
+        ${area("jira.jql", "JQL: which issues are your test cases", { rows: 2, help: "jira-jql", ph: "project in (ABC, DEF) AND issuetype = Test", hint: "Example: <code>project = ABC AND issuetype = Test</code>. Replace <code>project = KEY …</code> with your own." })}
+        ${input("jira.connectorUrl", "Connector URL (only if Jira blocks the browser)", { ph: "http://localhost:8787/jira", wide: true, help: "jira-cors", hint: "Leave empty to call Jira directly. Otherwise run the connector (<code>tools/atlassian_connector.js</code>, see docs/JIRA_SETUP.md) and enter its address <b>ending in /jira</b>." })}</div>
+      <div class="row"><button class="btn btn-primary btn-sm" data-act="jira-test" ${V.busy.jira ? "disabled" : ""}>${V.busy.jira ? "Testing…" : "Test connection"}</button><button class="btn btn-outline btn-sm" data-act="jira-fields" ${V.busy.jirafields ? "disabled" : ""}>${V.busy.jirafields ? "Reading…" : "Discover fields"}</button>${V.fields.length ? `<span class="st-dim">${V.fields.length} fields loaded. Type in a field box below to pick one.</span>` : ""}</div>${result("jira")}`, "jira-token");
   }
 
   function confluence() {
@@ -73,11 +74,11 @@
     return card("confluence", "Confluence", "Reads your test strategy, plans and reports so they are linked from Test Management.", `
       <div class="st-grid">${input("confluence.baseUrl", "Confluence base URL", { ph: "https://confluence.yourorg.com", wide: true })}
         ${select("confluence.authType", "Sign in with", [["bearer", "Personal Access Token (recommended)"], ["basic", "Username + password or token"]])}
-        ${basic ? input("confluence.username", "Username") : ""}${secret("confluence", basic ? "Password or token" : "Personal Access Token")}
+        ${basic ? input("confluence.username", "Username") : ""}${secret("confluence", basic ? "Password or token" : "Personal Access Token", "confluence")}
         ${check("confluence.remember", "Remember the token on this device", "Stored in this browser only. Do not tick on a shared computer.")}
         ${input("confluence.spaceKey", "Space key", { ph: "ATS" })}${input("confluence.pageFilter", "Only pages whose title contains", { ph: "Test Strategy, Test Plan", hint: "Comma separated. Empty lists every page." })}
-        ${input("confluence.connectorUrl", "Connector URL (optional)", { ph: "http://localhost:8787/confluence", wide: true, hint: "Only when Confluence blocks the browser. The address ends in <b>/confluence</b>." })}</div>
-      <div class="row"><button class="btn btn-primary btn-sm" data-act="conf-test" ${V.busy.confluence ? "disabled" : ""}>${V.busy.confluence ? "Testing…" : "Test connection"}</button><button class="btn btn-outline btn-sm" data-act="conf-pages">Fetch pages now</button></div>${result("confluence")}`);
+        ${input("confluence.connectorUrl", "Connector URL (optional)", { ph: "http://localhost:8787/confluence", wide: true, help: "jira-cors", hint: "Only when Confluence blocks the browser. The address ends in <b>/confluence</b>." })}</div>
+      <div class="row"><button class="btn btn-primary btn-sm" data-act="conf-test" ${V.busy.confluence ? "disabled" : ""}>${V.busy.confluence ? "Testing…" : "Test connection"}</button><button class="btn btn-outline btn-sm" data-act="conf-pages">Fetch pages now</button></div>${result("confluence")}`, "confluence");
   }
 
   function mapping() {
@@ -86,7 +87,7 @@
     const sts = T.allCases().length ? T.statuses(T.allCases()) : [];
     const fb = T.feedBoard(), fs = fb && fb.cases.length ? T.feedSummary() : null, dl = ATS.dash.list();
     return card("mapping", "Test mapping", "How Jira issues become test cases: their portfolio, topic, status and whether they are automated. Applies on the next pull (status mapping applies at once).", `
-      <h4>Portfolio</h4><div class="st-grid">${select("tests.portfolioBy", "A test case belongs to a portfolio by its", [["project", "Jira project key"], ["component", "First component"], ["label", "A label listed below"], ["field", "A custom field"], ["none", "One portfolio for all tests"]])}${t.portfolioBy === "field" ? fieldIn("tests.portfolioField", "Portfolio field") : ""}
+      <h4>Portfolio ${hbtn("mapping")}</h4><div class="st-grid">${select("tests.portfolioBy", "A test case belongs to a portfolio by its", [["project", "Jira project key"], ["component", "First component"], ["label", "A label listed below"], ["field", "A custom field"], ["none", "One portfolio for all tests"]])}${t.portfolioBy === "field" ? fieldIn("tests.portfolioField", "Portfolio field") : ""}
         ${area("tests.portfolioMap", "Jira value = dashboard portfolio (one per line)", { rows: 3, ph: "ABC = Child Benefit\nDEF = PAYE", hint: `Names must match the dashboard's portfolios${pfs.length ? ": " + esc(pfs.join(", ")) : " (load your program folder to see them)"}.` })}</div>
       <h4>Topic</h4><div class="st-grid">${select("tests.topicBy", "Group test cases into topics by", [["component", "First component"], ["label", "First label"], ["fixVersion", "First fix version"], ["field", "A custom field"], ["none", "No topics"]])}${t.topicBy === "field" ? fieldIn("tests.topicField", "Topic field") : ""}</div>
       <h4>Status</h4><div class="st-grid">${select("tests.statusBy", "Test status comes from", [["status", "The issue's workflow status"], ["field", "A custom field"]])}${t.statusBy === "field" ? fieldIn("tests.statusField", "Status field") : ""}</div>
@@ -95,7 +96,7 @@
         ${input("tests.autoValues", "Values that mean automated", { ph: "automated, automation", hint: "Comma separated, not case sensitive." })}${input("tests.candidateValues", "Values that mean automation candidate", { ph: "automation-candidate" })}</div>
       <h4>Weekly Report</h4>${check("tests.feedKpi", "Feed Jira test counts into the Test Execution Progress KPI", "Adds planned / designed / passed / failed / blocked per topic to the Weekly Report and Monthly Council for portfolios whose name matches. Jira numbers replace Excel rows for the same topic and week; your Excel rows are never changed.")}
       ${dl.length > 1 ? `<div class="st-grid">${select("tests.feedDashboard", "Feed it from the dashboard", dl.map((d) => [d.id, d.name]))}</div>` : ""}
-      ${fs ? `<p class="st-note">${fs.matched.length ? `Will feed: <b>${esc(fs.matched.join(", "))}</b>.` : "No Jira portfolio matches a dashboard portfolio yet."}${fs.unmatched.length ? ` Not matched (add them to the mapping above): <b>${esc(fs.unmatched.join(", "))}</b>.` : ""}</p>` : ""}`);
+      ${fs ? `<p class="st-note">${fs.matched.length ? `Will feed: <b>${esc(fs.matched.join(", "))}</b>.` : "No Jira portfolio matches a dashboard portfolio yet."}${fs.unmatched.length ? ` Not matched (add them to the mapping above): <b>${esc(fs.unmatched.join(", "))}</b>.` : ""}</p>` : ""}`, "mapping");
   }
 
   function files() {
