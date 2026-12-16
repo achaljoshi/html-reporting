@@ -431,3 +431,6 @@ body.poap-drawer-open .poap-tip{z-index:130;}
 .poap-hl{display:none;position:absolute;left:0;right:0;z-index:7;pointer-events:none;background:var(--t16);box-shadow:inset 3px 0 0 var(--hc,#0ea5a0),inset 0 1px 0 var(--t45),inset 0 -1px 0 var(--t45);}
 .poap-hl.is-group{background:var(--t11);}
 @media print{.poap-hl{display:none;position:absolute;left:0;right:0;z-index:7;pointer-events:none;background:var(--t16);box-shadow:inset 3px 0 0 var(--hc,#0ea5a0),inset 0 1px 0 var(--t45),inset 0 -1px 0 var(--t45);}
+
+.poap-pp-tb{position:relative;z-index:10;}
+.poap-pp-tb.has-open{z-index:60;}

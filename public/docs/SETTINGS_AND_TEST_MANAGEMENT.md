@@ -1,5 +1,7 @@
 # Settings, Jira / Confluence and Test Management
 
+> **New to this? Start with [JIRA_SETUP.md](JIRA_SETUP.md)**, a step-by-step guide from an empty setup to your first pull.
+
 The dashboard has two extra pages: **Settings** (Setup) and **Test Management** (Quality). Everything runs in the browser; nothing is stored on a server. Your tokens stay in your browser.
 
 ## 1. SharePoint folder (Settings → SharePoint)

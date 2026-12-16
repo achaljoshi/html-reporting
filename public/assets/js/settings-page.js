@@ -64,7 +64,7 @@
         ${basic ? input("jira.username", "Username") : ""}${secret("jira", basic ? "Password or token" : "Personal Access Token")}
         ${check("jira.remember", "Remember the token on this device", "Off: forgotten when you close the tab. On: stored in this browser only. Do not tick on a shared computer.")}
         ${area("jira.jql", "JQL: which issues are your test cases", { rows: 2, ph: "project in (ABC, DEF) AND issuetype = Test", hint: "Example: <code>project = ABC AND issuetype = Test</code>. Replace <code>project = KEY …</code> with your own." })}
-        ${input("jira.connectorUrl", "Connector URL (only if Jira blocks the browser)", { ph: "http://localhost:8787", wide: true, hint: "Leave empty to call Jira directly. See <code>tools/atlassian_connector.js</code> if your admins cannot allow this page's address." })}</div>
+        ${input("jira.connectorUrl", "Connector URL (only if Jira blocks the browser)", { ph: "http://localhost:8787/jira", wide: true, hint: "Leave empty to call Jira directly. Otherwise run the connector (<code>tools/atlassian_connector.js</code>, see docs/JIRA_SETUP.md) and enter its address <b>ending in /jira</b>." })}</div>
       <div class="row"><button class="btn btn-primary btn-sm" data-act="jira-test" ${V.busy.jira ? "disabled" : ""}>${V.busy.jira ? "Testing…" : "Test connection"}</button><button class="btn btn-outline btn-sm" data-act="jira-fields" ${V.busy.jirafields ? "disabled" : ""}>${V.busy.jirafields ? "Reading…" : "Discover fields"}</button>${V.fields.length ? `<span class="st-dim">${V.fields.length} fields loaded. Type in a field box below to pick one.</span>` : ""}</div>${result("jira")}`);
   }
 
@@ -76,7 +76,7 @@
         ${basic ? input("confluence.username", "Username") : ""}${secret("confluence", basic ? "Password or token" : "Personal Access Token")}
         ${check("confluence.remember", "Remember the token on this device", "Stored in this browser only. Do not tick on a shared computer.")}
         ${input("confluence.spaceKey", "Space key", { ph: "ATS" })}${input("confluence.pageFilter", "Only pages whose title contains", { ph: "Test Strategy, Test Plan", hint: "Comma separated. Empty lists every page." })}
-        ${input("confluence.connectorUrl", "Connector URL (optional)", { ph: "http://localhost:8787", wide: true })}</div>
+        ${input("confluence.connectorUrl", "Connector URL (optional)", { ph: "http://localhost:8787/confluence", wide: true, hint: "Only when Confluence blocks the browser. The address ends in <b>/confluence</b>." })}</div>
       <div class="row"><button class="btn btn-primary btn-sm" data-act="conf-test" ${V.busy.confluence ? "disabled" : ""}>${V.busy.confluence ? "Testing…" : "Test connection"}</button><button class="btn btn-outline btn-sm" data-act="conf-pages">Fetch pages now</button></div>${result("confluence")}`);
   }
 
