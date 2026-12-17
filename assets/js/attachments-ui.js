@@ -52,7 +52,7 @@
     const b = e.target.closest && e.target.closest("[data-att]");
     if (!b) return;
     e.preventDefault(); e.stopPropagation();
-    A.open((b.getAttribute("data-att") || "").split(",").filter(Boolean), { label: b.getAttribute("data-label") || "", start: +(b.getAttribute("data-start") || 0) });
+    A.open((b.getAttribute("data-att") || "").split(",").filter(Boolean), { label: b.getAttribute("data-label") || "", start: +(b.getAttribute("data-start") || 0), opener: b });
   }, true);
 
   // ---------------------------------------------------------------- download helpers
@@ -94,7 +94,16 @@
     d.addEventListener("dblclick", (e) => { if (e.target.closest(".att-stage-img")) zoom(V.z.s > 1.05 ? "fit" : "100"); });
     document.addEventListener("keydown", (e) => {
       if (!V || !el() || !el().classList.contains("open")) return;
-      if (e.key === "Escape") { e.stopPropagation(); V.stack.length > 1 ? (V.stack.pop(), render()) : close(); }
+      if (e.key === "Tab") {
+        // modal focus trap: keep Tab cycling inside the viewer (recomputed per press — render() rebuilds the DOM)
+        const focusables = Array.from(el().querySelectorAll('button, a[href], input, select, textarea, iframe, [tabindex]'))
+          .filter((x) => !x.disabled && x.getAttribute("tabindex") !== "-1" && (x.offsetParent !== null || x.getClientRects().length));
+        if (!focusables.length) { e.preventDefault(); return; }
+        const first = focusables[0], last = focusables[focusables.length - 1], active = document.activeElement;
+        if (e.shiftKey && (active === first || !el().contains(active))) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && (active === last || !el().contains(active))) { e.preventDefault(); first.focus(); }
+      }
+      else if (e.key === "Escape") { e.stopPropagation(); V.stack.length > 1 ? (V.stack.pop(), render()) : close(); }
       else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); step(1); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); step(-1); }
       else if (e.key === "+" || e.key === "=") zoom("in");
@@ -110,12 +119,19 @@
     const items = (ids || []).map(A.get).filter(Boolean);
     if (!items.length) { ATS.toast && ATS.toast("Attachment not found — reload the data", "err"); return; }
     ensure();
-    V = { stack: [{ items, i: Math.min(Math.max(0, opts.start || 0), items.length - 1), label: opts.label || items[0].owner || "", title: opts.label || "Evidence" }], tab: "message", grid: false, z: { s: 1, x: 0, y: 0 }, scopeAll: false, root: items };
+    V = { stack: [{ items, i: Math.min(Math.max(0, opts.start || 0), items.length - 1), label: opts.label || items[0].owner || "", title: opts.label || "Evidence" }], tab: "message", grid: false, z: { s: 1, x: 0, y: 0 }, scopeAll: false, root: items, opener: opts.opener || document.activeElement };
     el().classList.add("open"); document.body.classList.add("att-open");
     render();
     const btn = el().querySelector(".att-x"); btn && btn.focus();
   };
-  function close() { if (!el()) return; el().classList.remove("open"); document.body.classList.remove("att-open"); const m = el().querySelector(".att-main"); if (m) m.innerHTML = ""; V = null; }
+  function close() {
+    if (!el()) return;
+    const opener = V && V.opener;
+    el().classList.remove("open"); document.body.classList.remove("att-open");
+    const m = el().querySelector(".att-main"); if (m) m.innerHTML = "";
+    V = null;
+    if (opener && document.contains(opener)) opener.focus(); // hand focus back to the chip that opened the viewer
+  }
   A.close = close;
   const cur = () => V.stack[V.stack.length - 1];
   const item = () => cur().items[cur().i];

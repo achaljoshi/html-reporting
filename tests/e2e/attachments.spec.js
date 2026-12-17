@@ -140,3 +140,39 @@ test('security: markup inside an email subject, sender, file name and body canno
   expect(await page.locator('#att-viewer img[onerror], #att-viewer script').count()).toBe(0);
   await expect(page.locator('#att-viewer .att-mail-hd h3')).toContainText('<img src=x');   // shown as text
 });
+
+test('viewer traps Tab focus inside the dialog and returns focus to the chip on close', async ({ page }) => {
+  const errors = await open(page);
+  await monthlyPage(page, 'risks');
+  const chip = page.locator('#m-stage .att-chip[title*="environment-health.png"]').first();
+  await chip.click();
+  const viewer = page.locator('#att-viewer.open');
+  await expect(viewer).toBeVisible();
+  await expect(viewer.locator('.att-x')).toBeFocused();                       // opening moves focus into the dialog
+  const focusInside = () => page.evaluate(() => {
+    const v = document.getElementById('att-viewer');
+    return !!(v && document.activeElement && v.contains(document.activeElement));
+  });
+  for (let i = 0; i < 20; i++) {                                              // more Tabs than there are controls: focus must wrap, never escape
+    await page.keyboard.press('Tab');
+    expect(await focusInside()).toBe(true);
+  }
+  // Shift+Tab from the first focusable wraps to the last
+  const wrapped = await page.evaluate(() => {
+    const v = document.getElementById('att-viewer');
+    const f = Array.from(v.querySelectorAll('button, a[href], input, select, textarea, iframe, [tabindex]'))
+      .filter((x) => !x.disabled && x.getAttribute('tabindex') !== '-1' && (x.offsetParent !== null || x.getClientRects().length));
+    window.__lastFocusable = f[f.length - 1];
+    f[0].focus();
+    return { first: document.activeElement === f[0], count: f.length };
+  });
+  expect(wrapped.first).toBe(true);
+  expect(wrapped.count).toBeGreaterThan(2);
+  await page.keyboard.press('Shift+Tab');
+  expect(await page.evaluate(() => document.activeElement === window.__lastFocusable)).toBe(true);
+  // Escape closes and focus goes back to the chip that opened the viewer
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#att-viewer.open')).toHaveCount(0);
+  await expect(chip).toBeFocused();
+  expect(errors).toEqual([]);
+});
