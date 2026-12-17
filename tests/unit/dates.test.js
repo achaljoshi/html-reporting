@@ -114,3 +114,46 @@ test('networkdays: UK bank holidays from the sample workbook are excluded', () =
   // a holiday on a weekend must not be subtracted twice
   assert.equal(D.networkdays('2026-09-26', '2026-09-27', new Set(['2026-09-26'])), 0);
 });
+
+test('networkdays: arithmetic version matches a day-by-day reference over a wide matrix', () => {
+  // the original day-by-day algorithm, kept here as the reference oracle
+  const ref = (a, b, hols) => {
+    if (!a || !b) return 0;
+    let sign = 1;
+    if (a > b) { const t = a; a = b; b = t; sign = -1; }
+    let n = 0;
+    for (let d = a; d <= b; d = D.add(d, 1)) { const dw = D.dow(d); if (dw !== 0 && dw !== 6 && !(hols && hols.has(d))) n++; }
+    return n * sign;
+  };
+  const hols = new Set(['2024-02-29', '2025-01-01', '2025-12-25', '2025-12-26', '2025-12-27', '2026-09-26', '2026-09-27', '2027-05-03']); // incl. weekend holidays
+  const starts = ['2024-02-26', '2024-12-30', '2025-01-01', '2025-02-28', '2025-06-15', '2025-12-20', '2026-09-21', '2026-09-26', '2027-04-30'];
+  const spans = [0, 1, 2, 6, 7, 8, 13, 30, 90, 364, 365, 730, 1096];
+  starts.forEach((a) => spans.forEach((s) => {
+    const b = D.add(a, s);
+    [undefined, hols, new Set()].forEach((h) => {
+      assert.equal(D.networkdays(a, b, h), ref(a, b, h), `${a}..${b} hols=${h ? h.size : 'none'}`);
+      assert.equal(D.networkdays(b, a, h), ref(b, a, h), `reversed ${b}..${a}`);
+    });
+  }));
+  assert.equal(D.networkdays('2026-09-25', ''), 0);
+  assert.equal(D.networkdays('', '2026-09-25'), 0);
+});
+
+test('networkdays: 5,000 defects over three years age quickly through computeAll', () => {
+  const { sampleWb } = require('../helpers/app');
+  const data = ATS.kpi.parse(sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx'));
+  const proto = data.defects[0];
+  assert.ok(proto, 'sample has defects to copy the parsed shape from');
+  data.defects = Array.from({ length: 5000 }, (_, i) => {
+    const raised = D.add('2023-01-02', Math.floor((i / 5000) * 1095));
+    return Object.assign({}, proto, { id: 'PERF-' + i, raised, resolved: i % 3 ? D.add(raised, 20) : null, status: i % 3 ? 'Closed' : 'Open' });
+  });
+  const t0 = Date.now();
+  const res = ATS.kpi.computeAll(data, ATS.kpi.monthPeriod('2026-10'), { today: '2026-10-31' });
+  const ms = Date.now() - t0;
+  assert.ok(ms < 3000, `computeAll with 5,000 defects took ${ms} ms (budget 3000 ms)`);
+  const aging = res.byKey.aging;
+  assert.ok(aging && !aging.empty, 'aging KPI computed');
+  assert.ok(aging.detail.list.length > 0, 'open defects are aged');
+  assert.ok(aging.detail.list.every((x) => x.days >= 0), 'ages are sane');
+});
