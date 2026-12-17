@@ -143,6 +143,16 @@ test('parse: classification of defects (priority, status, found-in) is normalise
   assert.equal(d[2].priority, 'P3 Low'); assert.equal(d[2].status, 'Re-Open');
 });
 
+test('parse: Pre-Production and Prod-like defects are Testing, not production leakage', () => {
+  const wb = base();
+  const cases = [['FI-1', 'Pre-Production', 'Testing'], ['FI-2', 'Prod-like', 'Testing'], ['FI-3', 'Production', 'Production'], ['FI-4', 'Prod', 'Production'], ['FI-5', 'Live', 'Production'], ['FI-6', 'SIT', 'Testing']];
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    cases.forEach(([id, found]) => c.append({ 'Defect ID': id, Summary: 'found-in classification', Priority: 'P2', 'Raised Date': '2026-09-01', Status: 'Open', 'Found In': found }));
+  });
+  const d = K.parse(wb).defects;
+  cases.forEach(([id, found, expected]) => assert.equal(d.find((x) => x.id === id).foundIn, expected, id + ' found in ' + found));
+});
+
 test('rows whose Notes start with EXAMPLE are ignored', () => {
   const wb = base();
   const n = K.parse(base()).defects.length;

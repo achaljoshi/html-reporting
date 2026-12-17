@@ -78,6 +78,13 @@
     return N.str(v);
   }
   const yes = (v) => /^(y|yes|true|1)$/i.test(N.str(v));
+  // "Pre-Production" and "Prod-like" are testing environments, not production leakage:
+  // the exclusions must be tested before the production word match ("pre-production" contains "production").
+  function foundInOf(found, type) {
+    const s = (N.str(found) + " " + N.str(type)).toLowerCase();
+    if (/pre[- ]?prod|prod(?:uction)?[- ]?like/.test(s)) return "Testing";
+    return /\b(production|prod|live)\b/.test(s) ? "Production" : "Testing";
+  }
 
   function readConfig(wb) {
     const ws = wb.Sheets["Config"];
@@ -175,7 +182,7 @@
           row: r._row, id: N.str(X.field(r, "defectid")), summary: N.str(X.field(r, "summary")), topic: N.str(X.field(r, "topic")),
           testType: N.str(X.field(r, "testtype")) || "SIT", priority: normPriority(X.field(r, "priority")), severity: sev,
           sevNum: parseInt(sev, 10) || null, raised: D.toIso(X.field(r, "raiseddate")), resolved: D.toIso(X.field(r, "resolveddate")),
-          status: normStatus(X.field(r, "status")), foundIn: /prod/i.test(N.str(X.field(r, "foundin")) + " " + N.str(X.field(r, "testtype"))) ? "Production" : "Testing",
+          status: normStatus(X.field(r, "status")), foundIn: foundInOf(X.field(r, "foundin"), X.field(r, "testtype")),
           owner: N.str(X.field(r, "ownerdg", "owner")), blocked: N.num(X.field(r, "tcsblocked")) || 0, triage: N.str(X.field(r, "triagecomments")),
         };
       })
