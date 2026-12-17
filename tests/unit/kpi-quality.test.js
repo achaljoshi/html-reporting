@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ATS, sampleWb, edit, lastFriday } = require('../helpers/app');
+const { ATS, sampleWb, edit, dropSheet, lastFriday } = require('../helpers/app');
 const K = ATS.kpi, D = ATS.date;
 
 const base = () => sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
@@ -42,6 +42,32 @@ test('quality: an empty Week Ending on a row with data is reported', () => {
   const wb = base();
   edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => { aoa[c.dataRows()[1].i][c.col('Week Ending')] = ''; });
   assert.ok(has(msgs(K.parse(wb), 'Weekly_Snapshot'), /Week Ending is empty/));
+});
+
+test('quality: a duplicated Week Ending is reported and only the later row is counted', () => {
+  const wb = base();
+  const before = K.parse(base()).snapshots.length;
+  let rows, we;
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    rows = c.dataRows();
+    we = aoa[rows[0].i][c.col('Week Ending')];
+    aoa[rows[1].i][c.col('Week Ending')] = we;
+  });
+  const data = K.parse(wb);
+  assert.equal(data.snapshots.length, before - 1);
+  const dup = msgs(data, 'Weekly_Snapshot').filter((m) => /appears twice/.test(m));
+  assert.equal(dup.length, 1);
+  assert.match(dup[0], new RegExp('rows ' + (rows[0].i + 1) + ' and ' + (rows[1].i + 1)));
+  // the later row wins: the surviving snapshot for that week carries the second row's sheet row
+  assert.equal(data.snapshots.find((s) => s.weekEnding === D.toIso(we)).row, rows[1].i + 1);
+});
+
+test('quality: a missing Bank_Holidays sheet is reported, not silently treated as no holidays', () => {
+  const data = K.parse(dropSheet(base(), 'Bank_Holidays'));
+  assert.deepEqual(data.holidays, []);
+  assert.ok(has(msgs(data, 'Bank_Holidays'), /No bank holidays were read \(sheet missing or empty\)/));
+  // a workbook with holidays read does not warn
+  assert.ok(!has(msgs(K.parse(base()), 'Bank_Holidays'), /bank holidays/i));
 });
 
 test('quality: defects / TSRs / milestones with unreadable dates or no ID are reported, not silently lost', () => {

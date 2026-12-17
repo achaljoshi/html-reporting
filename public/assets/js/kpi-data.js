@@ -135,6 +135,7 @@
       const we = D.toIso(X.field(r, "weekending"));
       if (!we) { const raw = X.field(r, "weekending"); warnings.push({ sheet: "Weekly_Snapshot", msg: `Row ${r._row}: Week Ending ${raw == null || raw === "" ? "is empty" : `"${String(raw).trim().slice(0, 20)}" is not a valid date`} — this row is not counted.` }); return; }
       NUMCOLS.forEach(([k, label]) => { const raw = X.field(r, k); if (raw != null && String(raw).trim() !== "" && N.num(raw) == null) warnings.push({ sheet: "Weekly_Snapshot", msg: `W/E ${we}: "${String(raw).trim().slice(0, 20)}" in ${label} is not a number, so it was ignored.` }); });
+      if (snapMap[we]) warnings.push({ sheet: "Weekly_Snapshot", msg: `W/E ${we} appears twice (rows ${snapMap[we].row} and ${r._row}) — only the later row is counted; delete the duplicate.` });
       snapMap[we] = {
         weekEnding: we, row: r._row,
         testDays: N.num(X.field(r, "plannedtestdays")),
@@ -258,6 +259,7 @@
     const holidays = [];
     const hws = wb.Sheets["Bank_Holidays"];
     if (hws) X.aoa(hws).forEach((row) => { const iso = D.toIso(row[0]); if (iso && /^20\d\d-/.test(iso)) holidays.push(iso); });
+    if (!holidays.length) warnings.push({ sheet: "Bank_Holidays", msg: "No bank holidays were read (sheet missing or empty) — working-day calculations (defect aging, TSR SLA) treat every weekday as a working day." });
 
     return {
       kind: "kpi", config: { portfolio: cfg.portfolio, programme: cfg.programme, programName: cfg.programName, project: cfg.project, tsrRef: cfg.tsrRef, ptm: cfg.ptm, tm: cfg.tm, startDate: cfg.startDate, endDate: cfg.endDate, budget: cfg.budget, goLive: cfg.goLive, mode: cfg.mode },
