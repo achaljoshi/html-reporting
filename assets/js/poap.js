@@ -1,7 +1,7 @@
 /* ============================================================
    ATS POAP — Plan on a Page module
    Roadmap (Gantt) | Plan on a Page | Integration Flows (P2P)
-   Plain JS, offline, no network. Globals used: XLSX (SheetJS), Chart (unused).
+   Plain JS; this module makes no network calls. Globals used: XLSX (SheetJS), Chart (unused).
    Public API: window.ATS.poap = { detect, parse, mount, render, ... }
    ============================================================ */
 (function () {

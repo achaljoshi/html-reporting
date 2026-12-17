@@ -54,6 +54,12 @@ test('toIso: Date objects, including timezone skew of up to 12 hours', () => {
   assert.equal(D.toIso(new Date(NaN)), null);
 });
 
+test('toIso: a Date on UTC midnight keeps its UTC calendar date (no +13/+14 day shift)', () => {
+  assert.equal(D.toIso(new Date(Date.UTC(2026, 0, 1))), '2026-01-01');
+  assert.equal(D.toIso(new Date(Date.UTC(2025, 11, 31))), '2025-12-31', 'not pushed into 2026 by the skew snap');
+  assert.equal(D.toIso(new Date('2026-09-25')), '2026-09-25', 'ISO-parsed Dates are UTC midnight');
+});
+
 test('toIso: anything that is not a real calendar date is null', () => {
   [null, undefined, '', '   ', 'abc', 'TBC', 'n/a', 'Dates TBC', true, {}, 5, 123, 0, -1, 1e9].forEach((v) => assert.equal(D.toIso(v), null, 'value ' + JSON.stringify(v)));
   assert.equal(D.toIso('2026-25-09'), null, 'month 25 must not be accepted');

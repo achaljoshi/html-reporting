@@ -26,6 +26,17 @@ test('combinePeriod: weeks and months span from the first start to the last end,
   assert.equal(K.noun(m), 'selection'); assert.equal(K.noun(K.weekPeriod('2026-09-11')), 'week');
 });
 
+test('combinePeriod: the label discloses unticked periods inside the span', () => {
+  const mg = K.combinePeriod('month', ['2026-01', '2026-03']);
+  assert.equal(mg.gaps, 1);
+  assert.match(mg.label, /incl\. 1 unticked month between/);
+  const wg = K.combinePeriod('week', ['2026-09-04', '2026-09-25']);
+  assert.equal(wg.gaps, 2);
+  assert.match(wg.label, /incl\. 2 unticked weeks between/);
+  assert.doesNotMatch(K.combinePeriod('month', ['2026-08', '2026-09']).label, /unticked/, 'consecutive picks need no disclosure');
+  assert.doesNotMatch(K.combinePeriod('week', ['2026-09-11', '2026-09-18']).label, /unticked/);
+});
+
 test('two weeks combined: flow measures add up, cumulative ones read at the end, thresholds scale', () => {
   const data = K.parse(sample()), weeks = K.weeks(data), a = weeks[weeks.length - 2], b = weeks[weeks.length - 1];
   const ra = K.computeAll(data, K.weekPeriod(a), { today: '2099-01-01', withPrev: false }).byKey, rb = K.computeAll(data, K.weekPeriod(b), { today: '2099-01-01', withPrev: false }).byKey;

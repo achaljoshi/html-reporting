@@ -43,7 +43,7 @@
       <p><b>Put it in the app:</b> Settings → Jira → paste into <b>Personal Access Token</b>, then press <b>Test connection</b> (you want "Signed in as …").</p>
       <ul>
         <li>Leave <b>Remember the token</b> <b>off</b> on a shared computer — then it is forgotten when you close the tab. On = kept in this browser only.</li>
-        <li>The token is <b>never</b> written to the settings file, a snapshot, or anything you commit, and never leaves your browser.</li>
+        <li>The token is <b>never</b> written to the settings file, a snapshot, or anything you commit. It is only ever sent to the Jira/Confluence server you configured, to sign in.</li>
         <li>When it expires, create a new one and paste it again. Revoke it in Jira (same screen) if a computer is lost.</li>
         <li>Older Jira without PATs: choose <b>Username + password or token</b> under "Sign in with".</li>
       </ul>` },

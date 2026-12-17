@@ -1,7 +1,8 @@
 /* ============================================================
    ATS Program Dashboard — core library (namespace window.ATS)
    Dates · Excel helpers · charts · data store · folder loader
-   100% offline. No network calls.
+   Excel data is never uploaded. The only network calls are the Jira/Confluence
+   requests you configure and the optional shared dashboards.json.
    ============================================================ */
 (function () {
   "use strict";
@@ -38,7 +39,13 @@
       if (v == null || v === "") return null;
       if (v instanceof Date) {
         if (isNaN(v)) return null;
-        return D.iso(new Date(v.getTime() + 12 * 3600 * 1000)); // tolerate +/-12h timezone skew
+        // Excel dates have no timezone. SheetJS builds Dates on local midnight (a few minutes early
+        // where the 1899 offset differs, e.g. IST), so snap to the nearest local day; a Date sitting
+        // exactly on UTC midnight (ISO-parsed) keeps its UTC calendar date, which the +12h snap
+        // would otherwise push a day late in UTC+13/+14.
+        if (v.getUTCHours() === 0 && v.getUTCMinutes() === 0 && v.getUTCSeconds() === 0 && v.getUTCMilliseconds() === 0)
+          return v.getUTCFullYear() + "-" + pad(v.getUTCMonth() + 1) + "-" + pad(v.getUTCDate());
+        return D.iso(new Date(v.getTime() + 12 * 3600 * 1000));
       }
       if (typeof v === "number") {
         if (v > 20000 && v < 90000) {

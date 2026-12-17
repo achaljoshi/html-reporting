@@ -1,6 +1,6 @@
 # ATS Program — Executive Dashboard
 
-An offline, interactive reporting cockpit for the whole ATS programme. **Every portfolio fills the same weekly Excel workbook → you get each portfolio's Weekly Report, Monthly Council pack and POAP roadmap, plus a Programme Overview comparing all portfolios, plus ready-made PowerPoint.** No server, no internet, no screenshots, nothing uploaded anywhere.
+An offline-first, interactive reporting cockpit for the whole ATS programme. **Every portfolio fills the same weekly Excel workbook → you get each portfolio's Weekly Report, Monthly Council pack and POAP roadmap, plus a Programme Overview comparing all portfolios, plus ready-made PowerPoint.** No server and no screenshots; your Excel data is never uploaded anywhere. The only network calls are the Jira/Confluence requests you configure in Settings and the optional shared `dashboards.json`.
 
 | Section | What it is |
 |---|---|
@@ -85,7 +85,7 @@ Yellow = you type. Grey = formulas, don't type over. Rows whose **Notes** start 
 | Production Defect Leakage (Q) | Red: P1 ≥ 1, P2 ≥ 5 or P3 ≥ 6; Amber: any P2/P3; *Not in Production* until go-live |
 | Defect Detection Effectiveness | found in testing ÷ (testing + production); rejection % Green ≤ 5%, Amber ≤ 10% |
 | Defect Aging | working-day buckets; SLA 5 days; Green ≥ 80%, Amber ≥ 60% *(assumption)* |
-| Automation Coverage (Q) | Green if ≥ target or improving |
+| Automation Coverage (Q) | rated on the lower of test-data and test-case automation when both are reported; Green if ≥ target or improving, Red below half the target |
 | Milestone Delivery | any Red milestone → Red; Amber if > 20% amber |
 | Environment Availability | monthly downtime ≤ 24h Green, ≤ 48h Amber; weekly limits in Config *(assumption)* |
 | TSR Impact | Red if any TSR > 10 working days (hold days excluded) |

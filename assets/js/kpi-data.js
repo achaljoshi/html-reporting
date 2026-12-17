@@ -309,9 +309,11 @@
     const units = type === "week" ? Math.round((D.diff(first.start, last.end) + 1) / 7) : monthsBetween(keys[0], keys[keys.length - 1]) + 1;
     const gaps = units - keys.length, n = keys.length;
     const list = (f) => keys.map(f).join(", ");
-    const label = type === "week"
+    const baseLabel = type === "week"
       ? (n <= 3 ? "Weeks ending " + list((k) => D.fmt(k, false)) + " " + last.end.slice(0, 4) : `${n} weeks: ${D.fmt(first.end, false)} to ${D.fmt(last.end)}`)
       : (n <= 3 ? keys.map((k) => D.fmtMonth(k, false)).join(" + ") : `${n} months: ${D.fmtMonth(keys[0], false)} to ${D.fmtMonth(keys[n - 1], false)}`);
+    // unticked periods between the picks are inside the span — say so, so nobody reads the label as only the ticked ones
+    const label = gaps > 0 ? `${baseLabel} (incl. ${gaps} unticked ${type === "week" ? "week" : "month"}${gaps > 1 ? "s" : ""} between)` : baseLabel;
     const short = type === "week" ? `${n} weeks to ${D.fmt(last.end, false)}` : `${n} months to ${D.fmtMonth(keys[n - 1], false)}`;
     return { type, key: keys[n - 1], keys, multi: true, units, gaps, start: first.start, end: last.end, label, short };
   };
@@ -501,18 +503,25 @@
     const ps = snapAt(data, ctx.prevEnd);
     const td = s.tdTotal > 0 ? s.tdDone / s.tdTotal : null, tc = s.tcTotal > 0 ? s.tcDone / s.tcTotal : null;
     const ptd = ps && ps.tdTotal > 0 ? ps.tdDone / ps.tdTotal : null, ptc = ps && ps.tcTotal > 0 ? ps.tcDone / ps.tcTotal : null;
-    const main = td != null ? td : tc;
-    const pmain = td != null ? ptd : ptc;
+    // rated on the lower of the two measures when both are reported, so strong test-data automation
+    // cannot mask weak test-case automation (and vice versa)
+    const lowerOf = (a, b) => (a != null && b != null ? Math.min(a, b) : a != null ? a : b);
+    const main = lowerOf(td, tc);
+    const pmain = lowerOf(ptd, ptc);
+    const both = td != null && tc != null;
+    const binding = both ? (td <= tc ? "test data" : "test cases") : td != null ? "test data" : "test cases";
     const improved = main != null && pmain != null && main > pmain;
-    r.autoRag = r.rag = main != null && (main >= th.autoTarget || improved) ? "Green" : "Amber";
+    r.autoRag = r.rag = main != null && (main >= th.autoTarget || improved) ? "Green" : main != null && main < th.autoTarget / 2 ? "Red" : "Amber";
     r.position = `${pctS(td)} test data / ${pctS(tc)} test cases`;
-    r.metric = { value: main, text: pctS(main), label: "Test data automation", better: "up", fmt: "pct" };
-    r.detail = { td, tc, tdTotal: s.tdTotal, tdDone: s.tdDone, tcTotal: s.tcTotal, tcDone: s.tcDone, ptd, ptc, improved, target: th.autoTarget,
+    r.metric = { value: main, text: pctS(main), label: both ? "Automation (lower of data / cases)" : td != null ? "Test data automation" : "Test case automation", better: "up", fmt: "pct" };
+    r.detail = { td, tc, main, binding, tdTotal: s.tdTotal, tdDone: s.tdDone, tcTotal: s.tcTotal, tcDone: s.tcDone, ptd, ptc, improved, target: th.autoTarget,
       series: data.snapshots.filter((x) => x.weekEnding <= p.end && (x.tdTotal || x.tcTotal)).map((x) => ({ we: x.weekEnding, td: x.tdTotal > 0 ? x.tdDone / x.tdTotal : null, tc: x.tcTotal > 0 ? x.tcDone / x.tcTotal : null })) };
     r.highlights.push(`Test data setup automation covers ${N.int(s.tdDone)} of ${N.int(s.tdTotal)} automatable scenarios (${pct1S(td)}); test-case execution automation covers ${N.int(s.tcDone)} of ${N.int(s.tcTotal)} (${pct1S(tc)}).`);
-    if (improved) r.highlights.push(`Test data automation has improved by ${((main - pmain) * 100).toFixed(1)} points since the previous period.`);
-    if (main != null && main < th.autoTarget) r.concern.push(`Automation is ${((th.autoTarget - main) * 100).toFixed(0)} points short of the ${pctS(th.autoTarget)} target; ${pctS(1 - main)} of test data preparation remains manual.`);
-    r.exec = `Test data automation stands at ${pct1S(td)}${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`;
+    if (improved) r.highlights.push(`Automation (${binding}, the lower measure) has improved by ${((main - pmain) * 100).toFixed(1)} points since the previous period.`);
+    if (main != null && main < th.autoTarget) r.concern.push(`Automation is ${((th.autoTarget - main) * 100).toFixed(0)} points short of the ${pctS(th.autoTarget)} target; ${pctS(1 - main)} of ${binding === "test data" ? "test data preparation" : "test case execution"} remains manual.`);
+    r.exec = both
+      ? `Automation stands at ${pct1S(main)} on the lower of its two measures (test data ${pct1S(td)}, test cases ${pct1S(tc)})${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`
+      : `${td != null ? "Test data" : "Test case"} automation stands at ${pct1S(main)}${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`;
     return r;
   }
 
