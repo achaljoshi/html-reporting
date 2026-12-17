@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ATS, sampleWb, edit, lastFriday } = require('../helpers/app');
+const { ATS, sampleWb, edit, dropSheet, lastFriday } = require('../helpers/app');
 const K = ATS.kpi, D = ATS.date;
 
 const base = () => sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
@@ -42,6 +42,32 @@ test('quality: an empty Week Ending on a row with data is reported', () => {
   const wb = base();
   edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => { aoa[c.dataRows()[1].i][c.col('Week Ending')] = ''; });
   assert.ok(has(msgs(K.parse(wb), 'Weekly_Snapshot'), /Week Ending is empty/));
+});
+
+test('quality: a duplicated Week Ending is reported and only the later row is counted', () => {
+  const wb = base();
+  const before = K.parse(base()).snapshots.length;
+  let rows, we;
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    rows = c.dataRows();
+    we = aoa[rows[0].i][c.col('Week Ending')];
+    aoa[rows[1].i][c.col('Week Ending')] = we;
+  });
+  const data = K.parse(wb);
+  assert.equal(data.snapshots.length, before - 1);
+  const dup = msgs(data, 'Weekly_Snapshot').filter((m) => /appears twice/.test(m));
+  assert.equal(dup.length, 1);
+  assert.match(dup[0], new RegExp('rows ' + (rows[0].i + 1) + ' and ' + (rows[1].i + 1)));
+  // the later row wins: the surviving snapshot for that week carries the second row's sheet row
+  assert.equal(data.snapshots.find((s) => s.weekEnding === D.toIso(we)).row, rows[1].i + 1);
+});
+
+test('quality: a missing Bank_Holidays sheet is reported, not silently treated as no holidays', () => {
+  const data = K.parse(dropSheet(base(), 'Bank_Holidays'));
+  assert.deepEqual(data.holidays, []);
+  assert.ok(has(msgs(data, 'Bank_Holidays'), /No bank holidays were read \(sheet missing or empty\)/));
+  // a workbook with holidays read does not warn
+  assert.ok(!has(msgs(K.parse(base()), 'Bank_Holidays'), /bank holidays/i));
 });
 
 test('quality: defects / TSRs / milestones with unreadable dates or no ID are reported, not silently lost', () => {
@@ -141,6 +167,49 @@ test('parse: classification of defects (priority, status, found-in) is normalise
   assert.equal(d[0].priority, 'P1 High'); assert.equal(d[0].status, 'Rejected');
   assert.equal(d[1].priority, 'P2 Medium'); assert.equal(d[1].status, 'In Progress'); assert.equal(d[1].foundIn, 'Production');
   assert.equal(d[2].priority, 'P3 Low'); assert.equal(d[2].status, 'Re-Open');
+});
+
+test('parse: resourcing statuses are normalised so mixed case counts correctly', () => {
+  const wb = base();
+  // the sample roster reuses the placeholder name "TBC", so give the three rows unique names to assert by
+  const names = ['Pat Planned', 'Lou Left', 'Ada Active'];
+  edit(wb, 'Resourcing', 'Role', (aoa, c) => {
+    const rows = c.dataRows();
+    names.forEach((n, k) => { aoa[rows[k].i][c.col('Name')] = n; });
+    aoa[rows[0].i][c.col('Status')] = 'planned';
+    aoa[rows[1].i][c.col('Status')] = 'LEFT';
+    aoa[rows[2].i][c.col('Status')] = 'active';
+    c.append({ Role: 'Extra Role', Name: 'New Person', Organisation: 'ATS', Allocation: 1 });
+  });
+  const data = K.parse(wb);
+  const byName = (n) => data.resourcing.find((x) => x.name === n);
+  assert.equal(byName(names[0]).status, 'Planned');
+  assert.equal(byName(names[1]).status, 'Left');
+  assert.equal(byName(names[2]).status, 'Active');
+  assert.equal(byName('New Person').status, 'Active', 'blank status still defaults to Active');
+  const res = K.computeAll(data, K.monthPeriod(K.months(data).slice(-1)[0]), { today: '2026-12-31' }).byKey.resource;
+  assert.ok(res.detail.planned.some((x) => x.name === names[0]), 'planned person is listed as planned');
+  assert.ok(!res.detail.roster.some((x) => x.name === names[0] || x.name === names[1]), 'planned/left people are not on the active roster');
+});
+
+test('parse: TSR statuses are normalised (withdrawn excluded, open-with-returned-date flagged)', () => {
+  const wb = base();
+  let refs;
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => {
+    const rows = c.dataRows();
+    refs = rows.slice(0, 3).map((x) => aoa[x.i][c.col('TSR Ref')]);
+    aoa[rows[0].i][c.col('Status')] = 'withdrawn'; aoa[rows[0].i][c.col('Returned Date')] = '';
+    aoa[rows[1].i][c.col('Status')] = 'open'; aoa[rows[1].i][c.col('Returned Date')] = '2026-09-02';
+    aoa[rows[2].i][c.col('Status')] = 'On Hold';
+  });
+  const data = K.parse(wb);
+  const byRef = (r) => data.tsrs.find((t) => t.ref === r);
+  assert.equal(byRef(refs[0]).status, 'Withdrawn');
+  assert.equal(byRef(refs[1]).status, 'Open');
+  assert.equal(byRef(refs[2]).status, 'On Hold', 'unknown statuses are kept as typed');
+  assert.ok(has(msgs(data, 'TSR_Log'), /has a Returned Date but status is Open/));
+  const res = K.computeAll(data, K.monthPeriod(K.months(data).slice(-1)[0]), { today: '2026-12-31' }).byKey.tsr;
+  assert.ok(!res.detail.items.some((x) => x.t.ref === refs[0]), 'withdrawn TSR is excluded from the SLA items');
 });
 
 test('parse: Pre-Production and Prod-like defects are Testing, not production leakage', () => {

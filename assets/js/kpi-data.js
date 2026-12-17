@@ -77,6 +77,24 @@
     if (s.startsWith("open")) return "Open";
     return N.str(v);
   }
+  function normTsrStatus(v) {
+    const s = N.str(v).toLowerCase();
+    if (!s) return "Open";
+    if (s.startsWith("withdraw")) return "Withdrawn";
+    if (s.startsWith("open")) return "Open";
+    if (s.startsWith("return")) return "Returned";
+    if (s.startsWith("clos")) return "Closed";
+    if (s.includes("progress")) return "In Progress";
+    return N.str(v);
+  }
+  function normResStatus(v) {
+    const s = N.str(v).toLowerCase();
+    if (!s) return "Active";
+    if (s.startsWith("left") || s === "leaver") return "Left";
+    if (s.startsWith("plan")) return "Planned";
+    if (s.startsWith("activ")) return "Active";
+    return N.str(v);
+  }
   const yes = (v) => /^(y|yes|true|1)$/i.test(N.str(v));
   // "Pre-Production" and "Prod-like" are testing environments, not production leakage:
   // the exclusions must be tested before the production word match ("pre-production" contains "production").
@@ -135,6 +153,7 @@
       const we = D.toIso(X.field(r, "weekending"));
       if (!we) { const raw = X.field(r, "weekending"); warnings.push({ sheet: "Weekly_Snapshot", msg: `Row ${r._row}: Week Ending ${raw == null || raw === "" ? "is empty" : `"${String(raw).trim().slice(0, 20)}" is not a valid date`} — this row is not counted.` }); return; }
       NUMCOLS.forEach(([k, label]) => { const raw = X.field(r, k); if (raw != null && String(raw).trim() !== "" && N.num(raw) == null) warnings.push({ sheet: "Weekly_Snapshot", msg: `W/E ${we}: "${String(raw).trim().slice(0, 20)}" in ${label} is not a number, so it was ignored.` }); });
+      if (snapMap[we]) warnings.push({ sheet: "Weekly_Snapshot", msg: `W/E ${we} appears twice (rows ${snapMap[we].row} and ${r._row}) — only the later row is counted; delete the duplicate.` });
       snapMap[we] = {
         weekEnding: we, row: r._row,
         testDays: N.num(X.field(r, "plannedtestdays")),
@@ -193,7 +212,7 @@
       .map((r) => ({
         row: r._row, ref: N.str(X.field(r, "tsrref")), desc: N.str(X.field(r, "description")), topic: N.str(X.field(r, "topic")),
         received: D.toIso(X.field(r, "receiveddate")), returned: D.toIso(X.field(r, "returneddate")),
-        hold: N.num(X.field(r, "holddays")) || 0, status: N.str(X.field(r, "status")) || "Open", value: N.num(X.field(r, "value")),
+        hold: N.num(X.field(r, "holddays")) || 0, status: normTsrStatus(X.field(r, "status")), value: N.num(X.field(r, "value")),
       }))
       .filter((t) => t.ref && t.received);
 
@@ -242,7 +261,7 @@
       .map((r) => ({
         row: r._row, role: N.str(X.field(r, "role")), name: N.str(X.field(r, "name")), org: N.str(X.field(r, "organisation")),
         alloc: N.ratio(X.field(r, "allocation"), 1), start: D.toIso(X.field(r, "startdate")), end: D.toIso(X.field(r, "enddate")),
-        status: N.str(X.field(r, "status")) || "Active",
+        status: normResStatus(X.field(r, "status")),
       }))
       .filter((r) => r.role);
     const demand = X.table(wb, "Demand_Forecast", ["Month", "Planned FTE", "Available FTE"])
@@ -258,6 +277,7 @@
     const holidays = [];
     const hws = wb.Sheets["Bank_Holidays"];
     if (hws) X.aoa(hws).forEach((row) => { const iso = D.toIso(row[0]); if (iso && /^20\d\d-/.test(iso)) holidays.push(iso); });
+    if (!holidays.length) warnings.push({ sheet: "Bank_Holidays", msg: "No bank holidays were read (sheet missing or empty) — working-day calculations (defect aging, TSR SLA) treat every weekday as a working day." });
 
     return {
       kind: "kpi", config: { portfolio: cfg.portfolio, programme: cfg.programme, programName: cfg.programName, project: cfg.project, tsrRef: cfg.tsrRef, ptm: cfg.ptm, tm: cfg.tm, startDate: cfg.startDate, endDate: cfg.endDate, budget: cfg.budget, goLive: cfg.goLive, mode: cfg.mode },

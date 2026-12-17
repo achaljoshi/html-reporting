@@ -530,3 +530,9 @@ test('theme: the dark / light toggle flips the whole app, persists across reload
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('light');
   expect(errors).toEqual([]);
 });
+
+test('dev server refuses dotfiles but still serves the app', async ({ request }) => {
+  expect((await request.get('/.git/config')).status()).toBe(404);
+  expect((await request.get('/assets/.hidden')).status()).toBe(404);
+  expect((await request.get('/index.html')).status()).toBe(200);
+});
