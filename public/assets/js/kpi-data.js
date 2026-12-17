@@ -769,17 +769,20 @@
     const items = [], byKey = {};
     K.KPI_META.forEach((m) => {
       let res;
-      try { res = FN[m.key](data, period, ctx); } catch (e) { console.error("KPI failed", m.key, e); res = empty(m.key, "Error computing"); }
+      try { res = FN[m.key](data, period, ctx); } catch (e) { console.error("KPI failed", m.key, e); res = empty(m.key, "Error computing"); res.errored = true; }
       applyManual(res, data, period);
       items.push(res); byKey[m.key] = res;
     });
     const sc = items.filter((x) => !K.metaByKey[x.key].extra);
-    const computed = R.worst(sc.map((x) => x.rag));
+    // a scorecard KPI that failed to compute must not let the overall stay Green:
+    // floor the computed (and declared) overall at Amber. Only a manual Overall override wins over the floor.
+    const errored = sc.filter((x) => x.errored).map((x) => x.key);
+    const computed = errored.length ? R.worst([R.worst(sc.map((x) => x.rag)), "Amber"]) : R.worst(sc.map((x) => x.rag));
     const snap = snapAt(data, period.end);
     const declared = snap && snap.rag ? snap.rag : "";
     const ov = manualFor(data, "Overall", period);
-    const rag = (ov && ov.ragOverride) || declared || computed;
-    const out = { period, prevPeriod: prevP, asOf, items, byKey, scorecard: sc, overall: { att: [].concat((snap && snap.att) || [], (ov && ov.att) || []), rag, computed, declared: (ov && ov.ragOverride) || declared, summary: (ov && ov.exec) || (snap && snap.summary) || "", manual: ov, snapWeek: snap ? snap.weekEnding : null } };
+    const rag = (ov && ov.ragOverride) || (errored.length ? R.worst([declared || computed, "Amber"]) : declared || computed);
+    const out = { period, prevPeriod: prevP, asOf, items, byKey, scorecard: sc, overall: { att: [].concat((snap && snap.att) || [], (ov && ov.att) || []), rag, computed, declared: (ov && ov.ragOverride) || declared, summary: (ov && ov.exec) || (snap && snap.summary) || "", manual: ov, snapWeek: snap ? snap.weekEnding : null, errored } };
     if (ext.withPrev !== false) {
       const prevOut = K.computeAll(data, prevP, Object.assign({}, ext, { withPrev: false }));
       out.prev = prevOut;

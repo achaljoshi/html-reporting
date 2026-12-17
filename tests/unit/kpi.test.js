@@ -242,6 +242,24 @@ test('milestones: a forecast slip before the due date is Forecast Late, not On S
   assert.ok(quiet.concern.some((s) => /forecast to complete 5 days after/.test(s)), 'the slip still surfaces as a concern');
 });
 
+test('computeAll: an errored scorecard KPI floors the overall RAG at Amber', () => {
+  const data = JSON.parse(JSON.stringify(samples[0].data)); delete data._hols;
+  data.milestones = undefined; // kMilestones throws on .length
+  const res = K.computeAll(data, K.weekPeriod('2026-09-25'), { today: TODAY });
+  assert.equal(res.byKey.milestones.errored, true);
+  assert.equal(res.byKey.milestones.position, 'Error computing');
+  assert.deepEqual(res.overall.errored, ['milestones']);
+  assert.ok(['Amber', 'Red'].includes(res.overall.computed), 'computed floored: ' + res.overall.computed);
+  assert.ok(['Amber', 'Red'].includes(res.overall.rag), 'overall floored: ' + res.overall.rag);
+  // a manual Overall override is an explicit human decision and still wins over the floor
+  data.commentary.push({ row: 999, weekEnding: '2026-09-25', kpi: 'Overall', highlights: '', concern: '', actions: '', exec: '', ragOverride: 'Green', positionOverride: '' });
+  const overridden = K.computeAll(data, K.weekPeriod('2026-09-25'), { today: TODAY });
+  assert.equal(overridden.overall.rag, 'Green', 'manual Overall override wins');
+  assert.deepEqual(overridden.overall.errored, ['milestones'], 'the failure is still reported');
+  // healthy data reports no errored KPIs
+  assert.deepEqual(K.computeAll(samples[0].data, K.weekPeriod('2026-09-25'), { today: TODAY }).overall.errored, []);
+});
+
 test('delta: direction and goodness follow the metric\'s "better" direction', () => {
   const mk = (cur, prev, better, fmt) => ({ metric: { value: cur, better, fmt: fmt || 'pct' }, prev: { metric: { value: prev } } });
   const up = K.delta(mk(0.9, 0.8, 'up'));
