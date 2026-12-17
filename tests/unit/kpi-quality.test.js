@@ -171,10 +171,11 @@ test('parse: classification of defects (priority, status, found-in) is normalise
 
 test('parse: resourcing statuses are normalised so mixed case counts correctly', () => {
   const wb = base();
-  let names;
+  // the sample roster reuses the placeholder name "TBC", so give the three rows unique names to assert by
+  const names = ['Pat Planned', 'Lou Left', 'Ada Active'];
   edit(wb, 'Resourcing', 'Role', (aoa, c) => {
     const rows = c.dataRows();
-    names = rows.slice(0, 3).map((x) => aoa[x.i][c.col('Name')]);
+    names.forEach((n, k) => { aoa[rows[k].i][c.col('Name')] = n; });
     aoa[rows[0].i][c.col('Status')] = 'planned';
     aoa[rows[1].i][c.col('Status')] = 'LEFT';
     aoa[rows[2].i][c.col('Status')] = 'active';
