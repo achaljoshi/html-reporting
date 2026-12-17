@@ -128,7 +128,7 @@
     const span = Math.max(1, D.diff(mn, mx)), pos = (iso) => Math.max(1, Math.min(99, (D.diff(mn, iso) / span) * 100));
     const asOf = ctx.all.asOf, todayPos = pos(asOf < mn ? mn : asOf > mx ? mx : asOf);
     const ribbon = `<div class="sx-ribbon2" id="${p}ribbon"></div>`;
-    const left = `<div class="sx-stats">${U.stat(N.pct(d.adherence), "Adherence", U.deltaChip(res))}${U.stat(d.completed + d.late, "Completed")}${U.stat(d.onSched, "On schedule")}${U.stat(d.overdue, "Overdue")}${U.stat(d.critDelay + "d", "Critical delay")}</div>
+    const left = `<div class="sx-stats">${U.stat(N.pct(d.adherence), "Adherence", U.deltaChip(res))}${U.stat(d.completed + d.late, "Completed")}${U.stat(d.onSched, "On schedule")}${U.stat(d.forecastLate || 0, "Forecast late")}${U.stat(d.overdue, "Overdue")}${U.stat(d.critDelay + "d", "Critical delay")}</div>
       <div><div class="sx-ctitle">Milestone timeline <span class="sx-csub">· colour = RAG, line = today · hover for detail</span></div>${ribbon}</div>
       ${U.table(["Milestone", "Due", "Forecast", "Completed", "Status", "RAG"], ev.map((e) => [ml(e.m.name) + U.att(e.m, "Milestone — " + e.m.name) + (e.m.critical ? ' <span class="chip red" style="padding:0 6px">critical</span>' : ""), D.fmt(e.m.due, false), e.m.forecast ? D.fmt(e.m.forecast, false) : "—", e.m.completed ? D.fmt(e.m.completed, false) : "—", ml(e.status) + (e.delay ? ` (${e.delay}d)` : ""), R.chip(e.rag)]), { wrap: true })}`;
     return {

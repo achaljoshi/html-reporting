@@ -105,7 +105,7 @@
         }
         break;
       case "milestones":
-        if (d.ev) bar("Milestone status", ["Completed", "On schedule", "Overdue", "Completed late"], [["Milestones", [d.completed, d.onSched, d.overdue, d.late]]], [TEAL], { showLegend: false });
+        if (d.ev) bar("Milestone status", ["Completed", "On schedule", "Forecast late", "Overdue", "Completed late"], [["Milestones", [d.completed, d.onSched, d.forecastLate || 0, d.overdue, d.late]]], [TEAL], { showLegend: false });
         break;
       case "tsr":
         if (d.items && d.items.length) bar("Working days per TSR (limit " + d.sla + " days)", d.items.map((x) => x.t.ref.slice(-12)), [["Working days", d.items.map((x) => x.wd)]], [TEAL], { showLegend: false, valAxisMaxVal: Math.max(d.sla + 2, ...d.items.map((x) => x.wd + 1)) });

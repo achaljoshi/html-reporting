@@ -111,6 +111,7 @@
 
   ATS.pages.checks = function (env) {
     const q = K.quality(env.data, env.all.asOf).concat(ATS.poap && ATS.poap.quality && ATS.store.poap ? ATS.poap.quality(ATS.store.poap) : []).concat(ATS.raid && ATS.raid.quality && env.raid ? ATS.raid.quality(env.raid) : []).concat(ATS.att && ATS.att.quality ? ATS.att.quality() : []);
+    ((env.all && env.all.overall && env.all.overall.errored) || []).forEach((k) => q.push({ sheet: "KPI computation", msg: env.all.byKey[k].name + " failed to compute for this period — its tile shows “Error computing” and the overall RAG is held at Amber unless manually overridden." }));
     const d = env.data;
     const meta = ATS.store.meta;
     const files = (meta.files || []).map((f) => `<span class="chip green">${ml(f.kind.toUpperCase())}</span> ${ml(f.name)} <span class="sx-dim">— ${ml(f.note || "")}</span>`).join("<br>");
