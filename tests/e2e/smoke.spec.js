@@ -479,10 +479,35 @@ test('POAP: every filter (activity type, topic, pillar, status, RAG and the flow
 
 test('theme: the dark / light toggle flips the whole app, persists across reloads, and charts still render', async ({ page }) => {
   const errors = await openApp(page);
+  // WCAG contrast of sampled text against the effective background behind it (alpha composited up the ancestor chain)
+  const contrastSamples = () => page.evaluate(() => {
+    const parse = (s) => { const m = String(s).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+    const over = (fg, bg) => ({ r: fg.a * fg.r + (1 - fg.a) * bg.r, g: fg.a * fg.g + (1 - fg.a) * bg.g, b: fg.a * fg.b + (1 - fg.a) * bg.b, a: 1 });
+    const effBg = (el) => { let bg = parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 }; const chain = []; for (let n = el; n; n = n.parentElement) chain.unshift(n); for (const n of chain) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) bg = over(c, bg); } return bg; };
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (el) => { const fg = parse(getComputedStyle(el).color); if (!fg) return null; const l1 = lum(fg), l2 = lum(effBg(el)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const out = {};
+    const grab = (name, sel) => { const el = document.querySelector(sel); if (el) out[name] = ratio(el); };
+    grab('topbar title', '#topbar h1');
+    grab('topbar crumb', '#topbar .crumb');
+    grab('portfolio select', '#portfolio-select');
+    grab('toggle active', '.toggle-pill button.active');
+    ['hi', 'co', 'ac', 'ex', 'up'].forEach((k) => { grab('panel ' + k + ' heading', '#view-weekly .sx-panel.' + k + ' h5'); grab('panel ' + k + ' text', '#view-weekly .sx-panel.' + k + ' p, #view-weekly .sx-panel.' + k + ' li'); });
+    return out;
+  });
+  const expectContrast = (samples, label) => {
+    expect(samples['topbar title'], label + ': topbar title must be sampled').toBeGreaterThanOrEqual(4.5);
+    expect(Object.keys(samples).filter((k) => k.startsWith('panel ')).length, label + ': at least one KPI panel must be sampled').toBeGreaterThan(0);
+    for (const [name, r] of Object.entries(samples)) expect(r, label + ': ' + name + ' contrast').toBeGreaterThanOrEqual(4.5);
+  };
   // headless Chromium defaults to light; no explicit theme yet
   expect(await page.evaluate(() => ATS.theme.effective())).toBe('light');
   const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await page.locator('#view-monthly').waitFor({ state: 'attached' }).catch(() => {});
+  // a KPI page with narrative panels, sampled in light first
+  await page.locator('.nav-item[data-view="weekly"]').click();
+  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  await page.locator('#view-weekly .sx-panel').first().waitFor();
+  expectContrast(await contrastSamples(), 'light');
   // toggle to dark from the sidebar
   await page.locator('#btn-theme').click();
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
@@ -492,9 +517,8 @@ test('theme: the dark / light toggle flips the whole app, persists across reload
   // a card surface is dark, not white
   const card = await page.evaluate(() => { const el = document.querySelector('.card, .sx-slide'); return el ? getComputedStyle(el).backgroundColor : ''; });
   expect(card).not.toBe('rgb(255, 255, 255)');
-  // charts still draw in dark (Monthly has at least one KPI with a canvas once a KPI page opens)
-  await page.locator('.nav-item[data-view="weekly"]').click();
-  await page.locator('#view-weekly .sx-rail button', { hasText: 'Test Execution' }).first().click();
+  // the same surfaces meet WCAG AA contrast in dark, and charts still draw
+  expectContrast(await contrastSamples(), 'dark');
   expect(await page.locator('#view-weekly canvas').count()).toBeGreaterThan(0);
   // persists across a reload (applied before first paint)
   await page.reload();

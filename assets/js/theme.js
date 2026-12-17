@@ -1,6 +1,6 @@
 /* ============================================================
    Light / dark theme. Stored choice in localStorage: "" = follow the OS, else "light" / "dark".
-   The choice sets data-theme on <html>; style.css flips the colour tokens. Charts and the POAP canvas
+   The effective theme sets data-theme on <html> (a pre-paint script in index.html does it before CSS loads); style.css flips the colour tokens. Charts and the POAP canvas
    read the tokens via ATS.cssVar, so a re-render (ATS.shell.render) repaints them in the new theme.
    ============================================================ */
 (function () {
@@ -9,8 +9,9 @@
   const KEY = "ats_theme";
   const read = () => { try { return localStorage.getItem(KEY) || ""; } catch (e) { return ""; } };
   const write = (v) => { try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {} };
-  const apply = (v) => { const r = document.documentElement; if (v === "dark" || v === "light") r.setAttribute("data-theme", v); else r.removeAttribute("data-theme"); };
   const osDark = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  // data-theme always carries the effective theme (auto resolves to the OS), so style.css needs one dark block
+  const apply = (v) => { document.documentElement.setAttribute("data-theme", v === "dark" || v === "light" ? v : (osDark() ? "dark" : "light")); };
 
   let cur = read();
   apply(cur);   // as early as possible to limit the flash before the app renders
@@ -25,5 +26,5 @@
   T.toggle = () => T.set(effective() === "dark" ? "light" : "dark");
 
   // follow the OS live while in auto mode
-  if (window.matchMedia) { try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!cur) { ATS.emit("theme", effective()); redraw(); } }); } catch (e) {} }
+  if (window.matchMedia) { try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!cur) { apply(cur); ATS.emit("theme", effective()); redraw(); } }); } catch (e) {} }
 })();

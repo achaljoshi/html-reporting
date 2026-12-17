@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ATS Program — Executive Dashboard</title>
+<script>
+// Set the theme before first paint; the full theme logic lives in assets/js/theme.js.
+(function () { try { var t = localStorage.getItem("ats_theme"); if (t !== "dark" && t !== "light") t = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.setAttribute("data-theme", t); } catch (e) { /* storage blocked: theme.js applies the OS theme */ } })();
+</script>
 <link rel="stylesheet" href="assets/css/style.css">
 <link rel="stylesheet" href="assets/css/sections.css">
 <link rel="stylesheet" href="assets/css/poap.css">
