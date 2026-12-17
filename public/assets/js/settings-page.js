@@ -120,14 +120,28 @@
     r.querySelectorAll("[data-status]").forEach((el) => (el.onchange = () => { const m = Object.assign({}, S.get("tests.statusMap")); m[el.dataset.status.toLowerCase()] = el.value; S.set("tests.statusMap", m); T.remapStatuses(); flash(); render(); }));
     r.querySelectorAll("[data-jump]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const t = document.getElementById("st-" + a.dataset.jump); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }));
     const file = $("#st-file");
-    if (file) file.onchange = async () => { try { S.importObject(JSON.parse(await file.files[0].text())); ATS.toast("Settings loaded. Re-enter your tokens.", "ok"); render(); } catch (e) { ATS.toast(String(e.message || e), "err"); } };
+    if (file) file.onchange = async () => {
+      try {
+        const parsed = JSON.parse(await file.files[0].text());
+        let r;
+        try { r = S.importObject(parsed); }
+        catch (e) {
+          if (!e.hostChanges || !e.hostChanges.length) throw e;
+          const names = e.hostChanges.map((h) => (h.svc === "jira" ? "Jira" : "Confluence") + ": " + (h.from || "(none)") + " → " + h.to).join("\n");
+          if (!window.confirm("This settings file changes where your stored token will be sent:\n\n" + names + "\n\nContinue? The stored token for the changed service will be removed and you will need to paste it again.")) { ATS.toast("Settings not loaded.", "err"); return; }
+          r = S.importObject(parsed, { allowHostChange: true });
+        }
+        ATS.toast(r && r.droppedSecrets && r.droppedSecrets.length ? "Settings loaded. Re-enter your token for " + r.droppedSecrets.map((s) => (s === "jira" ? "Jira" : "Confluence")).join(" and ") + "." : "Settings loaded.", "ok");
+        render();
+      } catch (e) { ATS.toast(String(e.message || e), "err"); }
+    };
     r.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => ACT[b.dataset.act] && ACT[b.dataset.act]()));
   }
 
   const testRun = async (svc, label, fn, fmt) => {
     S.set(svc + ".baseUrl", S.cleanUrl(S.get(svc + ".baseUrl")));
     V.busy[svc] = true; V.res[svc] = null; render();
-    try { const r = await fn(); V.res[svc] = { ok: true, title: `Connected to ${label}`, lines: fmt(r) }; }
+    try { const r = await fn(); const host = ATS.atl.host(svc); V.res[svc] = { ok: true, title: `Connected to ${label}`, lines: [host ? `Host: ${host}` : ""].concat(fmt(r)).filter(Boolean) }; }
     catch (e) { const d = e instanceof ATS.atl.AtlError ? ATS.atl.diagnose(e) : { title: "Failed", steps: [String(e && e.message || e)] }; V.res[svc] = { ok: false, title: d.title, lines: d.steps }; }
     V.busy[svc] = false; render();
   };
