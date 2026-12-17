@@ -26,6 +26,12 @@
   U.att = (rec, label) => (ATS.att && ATS.att.chipFor ? ATS.att.chipFor(rec, label) : "");
 
   U.ml = ATS.dom.ml;
+
+  // Escape-by-default: U.stat values, U.slide sub/foot and U.table cells are escaped unless wrapped
+  // in U.raw(...), which marks intentional HTML (chips, links, bold ids) built from already-escaped parts.
+  U.raw = (html) => ({ raw: html == null ? "" : String(html) });
+  const isRaw = (v) => v != null && typeof v === "object" && "raw" in v;
+  const cellHtml = (c) => (isRaw(c) ? c.raw : ml(c));
   U.list = (arr) => (arr && arr.length ? `<ul>${arr.map((x) => `<li>${U.ml(x)}</li>`).join("")}</ul>` : `<div class="sx-empty-note">Nothing to report.</div>`);
 
   // The Updates section: points typed on the workbook's Updates sheet for this KPI and period (always on Test Execution Progress)
@@ -53,11 +59,11 @@
     return `
       <article class="sx-slide" id="${id}">
         <header class="sx-slide-head">
-          <div><div class="sx-slide-eyebrow">${ml(o.eyebrow || "")}</div><h3>${ml(o.title)}</h3>${o.sub ? `<div class="sx-slide-sub">${o.sub}</div>` : ""}</div>
+          <div><div class="sx-slide-eyebrow">${ml(o.eyebrow || "")}</div><h3>${ml(o.title)}</h3>${o.sub ? `<div class="sx-slide-sub">${cellHtml(o.sub)}</div>` : ""}</div>
           ${o.badge || ""}
         </header>
         <div class="${o.single ? "" : "sx-body"}">${o.single ? o.left : `<div class="sx-left">${o.left}</div><div class="sx-right">${o.right || ""}</div>`}</div>
-        <footer class="sx-slide-foot"><span>${o.foot || ""}</span>
+        <footer class="sx-slide-foot"><span>${o.foot ? cellHtml(o.foot) : ""}</span>
           <span class="sx-foot-btns" data-export="${id}">
             <button class="btn btn-outline btn-sm" data-act="copy">Copy as picture</button>
             <button class="btn btn-outline btn-sm" data-act="png">Download PNG</button>
@@ -78,7 +84,7 @@
     });
   };
 
-  U.stat = (value, label, extra) => `<div class="sx-stat"><b>${value}</b><span>${ml(label)}</span>${extra || ""}</div>`;
+  U.stat = (value, label, extra) => `<div class="sx-stat"><b>${isRaw(value) ? value.raw : esc(value)}</b><span>${ml(label)}</span>${extra || ""}</div>`;
   U.chartBox = (id, h, title, sub) => `<div>${title ? `<div class="sx-ctitle">${ml(title)}${sub ? ` <span class="sx-csub">· ${ml(sub)}</span>` : ""}</div>` : ""}<div class="sx-chartbox" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
 
   U.sparkline = function (vals, color, w, h) {
@@ -115,7 +121,7 @@
 
   U.table = function (heads, rows, opts) {
     opts = opts || {};
-    return `<div class="table-wrap"><table class="data-table"><thead><tr>${heads.map((h) => `<th style="cursor:default">${ml(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td class="${opts.wrap ? "sx-wrap" : ""}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" style="text-align:center;color:var(--sub);padding:18px">No data</td></tr>`}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="data-table"><thead><tr>${heads.map((h) => `<th style="cursor:default">${ml(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td class="${opts.wrap ? "sx-wrap" : ""}">${cellHtml(c)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" style="text-align:center;color:var(--sub);padding:18px">No data</td></tr>`}</tbody></table></div>`;
   };
 
   // common chart option fragments

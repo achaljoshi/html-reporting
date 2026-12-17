@@ -1,7 +1,8 @@
 /* ============================================================
    ATS Program Dashboard — core library (namespace window.ATS)
    Dates · Excel helpers · charts · data store · folder loader
-   100% offline. No network calls.
+   Excel data is never uploaded. The only network calls are the Jira/Confluence
+   requests you configure and the optional shared dashboards.json.
    ============================================================ */
 (function () {
   "use strict";
@@ -38,7 +39,13 @@
       if (v == null || v === "") return null;
       if (v instanceof Date) {
         if (isNaN(v)) return null;
-        return D.iso(new Date(v.getTime() + 12 * 3600 * 1000)); // tolerate +/-12h timezone skew
+        // Excel dates have no timezone. SheetJS builds Dates on local midnight (a few minutes early
+        // where the 1899 offset differs, e.g. IST), so snap to the nearest local day; a Date sitting
+        // exactly on UTC midnight (ISO-parsed) keeps its UTC calendar date, which the +12h snap
+        // would otherwise push a day late in UTC+13/+14.
+        if (v.getUTCHours() === 0 && v.getUTCMinutes() === 0 && v.getUTCSeconds() === 0 && v.getUTCMilliseconds() === 0)
+          return v.getUTCFullYear() + "-" + pad(v.getUTCMonth() + 1) + "-" + pad(v.getUTCDate());
+        return D.iso(new Date(v.getTime() + 12 * 3600 * 1000));
       }
       if (typeof v === "number") {
         if (v > 20000 && v < 90000) {
@@ -94,17 +101,23 @@
       const [y, m] = key.split("-").map(Number);
       return (long ? MONTHS_LONG : MONTHS)[m - 1] + " " + y;
     },
-    // Excel NETWORKDAYS (inclusive both ends, Mon–Fri, minus holidays)
+    // Excel NETWORKDAYS (inclusive both ends, Mon–Fri, minus holidays). Arithmetic, not day-by-day:
+    // whole weeks contribute 5 each, the ≤6 remainder days are walked, and holidays inside the range
+    // are subtracted via a sorted copy of the set (cached on it) with a binary-searched start.
     networkdays(a, b, hols) {
       if (!a || !b) return 0;
       let sign = 1;
       if (a > b) { const t = a; a = b; b = t; sign = -1; }
-      let n = 0;
-      const d = D.parse(a), end = D.parse(b);
-      while (d <= end) {
-        const dw = d.getDay();
-        if (dw !== 0 && dw !== 6 && !(hols && hols.has(D.iso(d)))) n++;
-        d.setDate(d.getDate() + 1);
+      const total = D.diff(a, b) + 1;
+      const fullWeeks = Math.floor(total / 7);
+      let n = fullWeeks * 5;
+      let dw = D.dow(a);
+      for (let i = fullWeeks * 7; i < total; i++) { if (dw !== 0 && dw !== 6) n++; dw = (dw + 1) % 7; }
+      if (hols && hols.size) {
+        const sorted = hols._sorted || (hols._sorted = Array.from(hols).sort());
+        let lo = 0, hi = sorted.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < a) lo = mid + 1; else hi = mid; }
+        for (let i = lo; i < sorted.length && sorted[i] <= b; i++) { const hd = D.dow(sorted[i]); if (hd !== 0 && hd !== 6) n--; }
       }
       return n * sign;
     },

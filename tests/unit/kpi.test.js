@@ -271,3 +271,33 @@ test('delta: direction and goodness follow the metric\'s "better" direction', ()
   assert.equal(K.delta({ metric: { value: 1 } }), null, 'no previous period');
   assert.equal(K.delta(mk(null, 5, 'up')), null);
 });
+
+test('automation RAG: rated on the lower of test-data and test-case automation, with a Red band', () => {
+  const auto = (tdDone, tcDone, prev) => {
+    const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+    edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+      const rows = c.dataRows(), last = rows[rows.length - 1], before = rows[rows.length - 2];
+      const set = (r, td, tc) => {
+        aoa[r.i][c.col('Automatable Test Data Setups')] = 100; aoa[r.i][c.col('Automated Test Data Setups')] = td;
+        aoa[r.i][c.col('Automatable Test Cases')] = 100; aoa[r.i][c.col('Automated Test Cases')] = tc;
+      };
+      set(last, tdDone, tcDone);
+      if (prev) set(before, prev[0], prev[1]);
+    });
+    const data = K.parse(wb);
+    const last = data.snapshots[data.snapshots.length - 1];
+    return K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.automation;
+  };
+  // target is 95%: perfect test-data automation cannot mask 60% test-case automation
+  const masked = auto(100, 60, [100, 100]);
+  assert.equal(masked.rag, 'Amber', 'lower measure (60%) is below target and not improving');
+  assert.equal(masked.metric.value, 0.6);
+  assert.equal(masked.detail.binding, 'test cases');
+  assert.match(masked.concern.join(' '), /test case execution remains manual/);
+  // both measures below half the target -> Red
+  assert.equal(auto(40, 30, [40, 30]).rag, 'Red');
+  // both at/above target -> Green
+  assert.equal(auto(96, 97, [96, 97]).rag, 'Green');
+  // improving lower measure is Green even below target
+  assert.equal(auto(80, 80, [50, 50]).rag, 'Green', 'lower measure improved 50% -> 80%');
+});

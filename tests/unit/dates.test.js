@@ -54,6 +54,12 @@ test('toIso: Date objects, including timezone skew of up to 12 hours', () => {
   assert.equal(D.toIso(new Date(NaN)), null);
 });
 
+test('toIso: a Date on UTC midnight keeps its UTC calendar date (no +13/+14 day shift)', () => {
+  assert.equal(D.toIso(new Date(Date.UTC(2026, 0, 1))), '2026-01-01');
+  assert.equal(D.toIso(new Date(Date.UTC(2025, 11, 31))), '2025-12-31', 'not pushed into 2026 by the skew snap');
+  assert.equal(D.toIso(new Date('2026-09-25')), '2026-09-25', 'ISO-parsed Dates are UTC midnight');
+});
+
 test('toIso: anything that is not a real calendar date is null', () => {
   [null, undefined, '', '   ', 'abc', 'TBC', 'n/a', 'Dates TBC', true, {}, 5, 123, 0, -1, 1e9].forEach((v) => assert.equal(D.toIso(v), null, 'value ' + JSON.stringify(v)));
   assert.equal(D.toIso('2026-25-09'), null, 'month 25 must not be accepted');
@@ -113,4 +119,47 @@ test('networkdays: UK bank holidays from the sample workbook are excluded', () =
   assert.equal(D.networkdays('2026-08-28', '2026-09-01', hols), 2, 'Fri 28 Aug and Tue 1 Sep (Mon 31 Aug is the summer bank holiday)');
   // a holiday on a weekend must not be subtracted twice
   assert.equal(D.networkdays('2026-09-26', '2026-09-27', new Set(['2026-09-26'])), 0);
+});
+
+test('networkdays: arithmetic version matches a day-by-day reference over a wide matrix', () => {
+  // the original day-by-day algorithm, kept here as the reference oracle
+  const ref = (a, b, hols) => {
+    if (!a || !b) return 0;
+    let sign = 1;
+    if (a > b) { const t = a; a = b; b = t; sign = -1; }
+    let n = 0;
+    for (let d = a; d <= b; d = D.add(d, 1)) { const dw = D.dow(d); if (dw !== 0 && dw !== 6 && !(hols && hols.has(d))) n++; }
+    return n * sign;
+  };
+  const hols = new Set(['2024-02-29', '2025-01-01', '2025-12-25', '2025-12-26', '2025-12-27', '2026-09-26', '2026-09-27', '2027-05-03']); // incl. weekend holidays
+  const starts = ['2024-02-26', '2024-12-30', '2025-01-01', '2025-02-28', '2025-06-15', '2025-12-20', '2026-09-21', '2026-09-26', '2027-04-30'];
+  const spans = [0, 1, 2, 6, 7, 8, 13, 30, 90, 364, 365, 730, 1096];
+  starts.forEach((a) => spans.forEach((s) => {
+    const b = D.add(a, s);
+    [undefined, hols, new Set()].forEach((h) => {
+      assert.equal(D.networkdays(a, b, h), ref(a, b, h), `${a}..${b} hols=${h ? h.size : 'none'}`);
+      assert.equal(D.networkdays(b, a, h), ref(b, a, h), `reversed ${b}..${a}`);
+    });
+  }));
+  assert.equal(D.networkdays('2026-09-25', ''), 0);
+  assert.equal(D.networkdays('', '2026-09-25'), 0);
+});
+
+test('networkdays: 5,000 defects over three years age quickly through computeAll', () => {
+  const { sampleWb } = require('../helpers/app');
+  const data = ATS.kpi.parse(sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx'));
+  const proto = data.defects[0];
+  assert.ok(proto, 'sample has defects to copy the parsed shape from');
+  data.defects = Array.from({ length: 5000 }, (_, i) => {
+    const raised = D.add('2023-01-02', Math.floor((i / 5000) * 1095));
+    return Object.assign({}, proto, { id: 'PERF-' + i, raised, resolved: i % 3 ? D.add(raised, 20) : null, status: i % 3 ? 'Closed' : 'Open' });
+  });
+  const t0 = Date.now();
+  const res = ATS.kpi.computeAll(data, ATS.kpi.monthPeriod('2026-10'), { today: '2026-10-31' });
+  const ms = Date.now() - t0;
+  assert.ok(ms < 3000, `computeAll with 5,000 defects took ${ms} ms (budget 3000 ms)`);
+  const aging = res.byKey.aging;
+  assert.ok(aging && !aging.empty, 'aging KPI computed');
+  assert.ok(aging.detail.list.length > 0, 'open defects are aged');
+  assert.ok(aging.detail.list.every((x) => x.days >= 0), 'ages are sane');
 });
