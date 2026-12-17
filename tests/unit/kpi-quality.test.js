@@ -169,6 +169,48 @@ test('parse: classification of defects (priority, status, found-in) is normalise
   assert.equal(d[2].priority, 'P3 Low'); assert.equal(d[2].status, 'Re-Open');
 });
 
+test('parse: resourcing statuses are normalised so mixed case counts correctly', () => {
+  const wb = base();
+  let names;
+  edit(wb, 'Resourcing', 'Role', (aoa, c) => {
+    const rows = c.dataRows();
+    names = rows.slice(0, 3).map((x) => aoa[x.i][c.col('Name')]);
+    aoa[rows[0].i][c.col('Status')] = 'planned';
+    aoa[rows[1].i][c.col('Status')] = 'LEFT';
+    aoa[rows[2].i][c.col('Status')] = 'active';
+    c.append({ Role: 'Extra Role', Name: 'New Person', Organisation: 'ATS', Allocation: 1 });
+  });
+  const data = K.parse(wb);
+  const byName = (n) => data.resourcing.find((x) => x.name === n);
+  assert.equal(byName(names[0]).status, 'Planned');
+  assert.equal(byName(names[1]).status, 'Left');
+  assert.equal(byName(names[2]).status, 'Active');
+  assert.equal(byName('New Person').status, 'Active', 'blank status still defaults to Active');
+  const res = K.computeAll(data, K.monthPeriod(K.months(data).slice(-1)[0]), { today: '2026-12-31' }).byKey.resource;
+  assert.ok(res.detail.planned.some((x) => x.name === names[0]), 'planned person is listed as planned');
+  assert.ok(!res.detail.roster.some((x) => x.name === names[0] || x.name === names[1]), 'planned/left people are not on the active roster');
+});
+
+test('parse: TSR statuses are normalised (withdrawn excluded, open-with-returned-date flagged)', () => {
+  const wb = base();
+  let refs;
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => {
+    const rows = c.dataRows();
+    refs = rows.slice(0, 3).map((x) => aoa[x.i][c.col('TSR Ref')]);
+    aoa[rows[0].i][c.col('Status')] = 'withdrawn'; aoa[rows[0].i][c.col('Returned Date')] = '';
+    aoa[rows[1].i][c.col('Status')] = 'open'; aoa[rows[1].i][c.col('Returned Date')] = '2026-09-02';
+    aoa[rows[2].i][c.col('Status')] = 'On Hold';
+  });
+  const data = K.parse(wb);
+  const byRef = (r) => data.tsrs.find((t) => t.ref === r);
+  assert.equal(byRef(refs[0]).status, 'Withdrawn');
+  assert.equal(byRef(refs[1]).status, 'Open');
+  assert.equal(byRef(refs[2]).status, 'On Hold', 'unknown statuses are kept as typed');
+  assert.ok(has(msgs(data, 'TSR_Log'), /has a Returned Date but status is Open/));
+  const res = K.computeAll(data, K.monthPeriod(K.months(data).slice(-1)[0]), { today: '2026-12-31' }).byKey.tsr;
+  assert.ok(!res.detail.items.some((x) => x.t.ref === refs[0]), 'withdrawn TSR is excluded from the SLA items');
+});
+
 test('parse: Pre-Production and Prod-like defects are Testing, not production leakage', () => {
   const wb = base();
   const cases = [['FI-1', 'Pre-Production', 'Testing'], ['FI-2', 'Prod-like', 'Testing'], ['FI-3', 'Production', 'Production'], ['FI-4', 'Prod', 'Production'], ['FI-5', 'Live', 'Production'], ['FI-6', 'SIT', 'Testing']];

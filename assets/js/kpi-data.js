@@ -77,6 +77,24 @@
     if (s.startsWith("open")) return "Open";
     return N.str(v);
   }
+  function normTsrStatus(v) {
+    const s = N.str(v).toLowerCase();
+    if (!s) return "Open";
+    if (s.startsWith("withdraw")) return "Withdrawn";
+    if (s.startsWith("open")) return "Open";
+    if (s.startsWith("return")) return "Returned";
+    if (s.startsWith("clos")) return "Closed";
+    if (s.includes("progress")) return "In Progress";
+    return N.str(v);
+  }
+  function normResStatus(v) {
+    const s = N.str(v).toLowerCase();
+    if (!s) return "Active";
+    if (s.startsWith("left") || s === "leaver") return "Left";
+    if (s.startsWith("plan")) return "Planned";
+    if (s.startsWith("activ")) return "Active";
+    return N.str(v);
+  }
   const yes = (v) => /^(y|yes|true|1)$/i.test(N.str(v));
   // "Pre-Production" and "Prod-like" are testing environments, not production leakage:
   // the exclusions must be tested before the production word match ("pre-production" contains "production").
@@ -194,7 +212,7 @@
       .map((r) => ({
         row: r._row, ref: N.str(X.field(r, "tsrref")), desc: N.str(X.field(r, "description")), topic: N.str(X.field(r, "topic")),
         received: D.toIso(X.field(r, "receiveddate")), returned: D.toIso(X.field(r, "returneddate")),
-        hold: N.num(X.field(r, "holddays")) || 0, status: N.str(X.field(r, "status")) || "Open", value: N.num(X.field(r, "value")),
+        hold: N.num(X.field(r, "holddays")) || 0, status: normTsrStatus(X.field(r, "status")), value: N.num(X.field(r, "value")),
       }))
       .filter((t) => t.ref && t.received);
 
@@ -243,7 +261,7 @@
       .map((r) => ({
         row: r._row, role: N.str(X.field(r, "role")), name: N.str(X.field(r, "name")), org: N.str(X.field(r, "organisation")),
         alloc: N.ratio(X.field(r, "allocation"), 1), start: D.toIso(X.field(r, "startdate")), end: D.toIso(X.field(r, "enddate")),
-        status: N.str(X.field(r, "status")) || "Active",
+        status: normResStatus(X.field(r, "status")),
       }))
       .filter((r) => r.role);
     const demand = X.table(wb, "Demand_Forecast", ["Month", "Planned FTE", "Available FTE"])
