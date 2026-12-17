@@ -496,6 +496,10 @@
     }
     if (asOf > m.due) return { m, status: "Overdue", rag: "Red", delay: D.diff(m.due, asOf) };
     const dd = D.diff(asOf, m.due);
+    if (m.forecast && m.forecast > m.due) {
+      const slip = D.diff(m.due, m.forecast);
+      return { m, status: "Forecast Late", rag: m.critical || slip > th.msWindow ? "Red" : "Amber", delay: slip, slip, daysTo: dd };
+    }
     return { m, status: "On Schedule", rag: dd <= th.msWindow ? "Amber" : "Green", delay: 0, daysTo: dd };
   }
   K.msEval = msEval;
@@ -505,21 +509,24 @@
     const th = data.th, asOf = ctx.asOf, r = base("milestones", p);
     const ev = data.milestones.map((m) => msEval(m, asOf, th)).sort((a, b) => (a.m.due < b.m.due ? -1 : 1));
     const c = (s) => ev.filter((e) => e.status === s).length;
-    const total = ev.length, completed = c("Completed"), late = c("Completed Late"), overdue = c("Overdue"), onSched = c("On Schedule");
+    const total = ev.length, completed = c("Completed"), late = c("Completed Late"), overdue = c("Overdue"), onSched = c("On Schedule"), forecastLate = c("Forecast Late");
     const amber = ev.filter((e) => e.rag === "Amber").length;
     const adherence = (total - overdue - late) / total;
     r.autoRag = r.rag = ev.some((e) => e.rag === "Red") ? "Red" : amber / total > th.msAmberShare ? "Amber" : "Green";
     const critDelay = Math.max(0, ...ev.filter((e) => e.m.critical).map((e) => e.delay));
-    r.position = `${Math.round(adherence * 100)}% on schedule · ${overdue} overdue`;
+    r.position = `${Math.round(adherence * 100)}% on schedule · ${overdue} overdue${forecastLate ? ` · ${forecastLate} forecast late` : ""}`;
     r.metric = { value: adherence, text: pctS(adherence), label: "Milestone adherence", better: "up", fmt: "pct" };
-    r.detail = { ev, total, completed, late, overdue, onSched, amber, adherence, critDelay };
-    r.highlights.push(`${completed + late} of ${total} milestones completed${late ? ` (${late} late)` : ", none completed late"}; ${onSched} on schedule; ${overdue} overdue.`);
-    const next = ev.filter((e) => e.status === "On Schedule").slice(0, 3);
-    if (next.length) r.highlights.push(`Next due: ${next.map((e) => `${e.m.name} (${D.fmt(e.m.due, false)})`).join("; ")}.`);
+    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, amber, adherence, critDelay };
+    r.highlights.push(`${completed + late} of ${total} milestones completed${late ? ` (${late} late)` : ", none completed late"}; ${onSched} on schedule; ${overdue} overdue${forecastLate ? `; ${forecastLate} forecast late` : ""}.`);
+    const next = ev.filter((e) => e.status === "On Schedule" || e.status === "Forecast Late").slice(0, 3);
+    if (next.length) r.highlights.push(`Next due: ${next.map((e) => `${e.m.name} (${D.fmt(e.m.due, false)}${e.status === "Forecast Late" ? ", forecast " + D.fmt(e.m.forecast, false) : ""})`).join("; ")}.`);
     ev.filter((e) => e.status === "Overdue").forEach((e) => r.concern.push(`${e.m.name} is ${plural(e.delay, "day")} overdue against the planned date of ${D.fmt(e.m.due)}${e.m.forecast ? `; recovery forecast ${D.fmt(e.m.forecast)}` : ""}.`));
+    ev.filter((e) => e.status === "Forecast Late").forEach((e) => r.concern.push(`${e.m.name} is forecast to complete ${plural(e.slip, "day")} after its planned date of ${D.fmt(e.m.due)} (forecast ${D.fmt(e.m.forecast)}).`));
     r.exec = overdue
       ? `${Math.round(adherence * 100)}% milestone adherence. Schedule variance is concentrated in ${overdue === 1 ? "a single milestone" : overdue + " milestones"} rather than being systemic; focused recovery attention is required.`
-      : `All milestones are completed or progressing to plan (${Math.round(adherence * 100)}% adherence).`;
+      : forecastLate
+        ? `${Math.round(adherence * 100)}% milestone adherence. No milestone is overdue yet, but ${forecastLate === 1 ? "one milestone is" : forecastLate + " milestones are"} forecast to complete after the planned date; recovery action now can still protect the plan.`
+        : `All milestones are completed or progressing to plan (${Math.round(adherence * 100)}% adherence).`;
     return r;
   }
 

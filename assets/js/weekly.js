@@ -36,6 +36,7 @@
       const done = ms.detail.ev.filter((e) => inRange(e.m.completed, period.start, period.end));
       if (done.length) good.push(`Milestone${done.length > 1 ? "s" : ""} completed: ${done.map((e) => e.m.name).join(", ")}.`);
       ms.detail.ev.filter((e) => e.status === "Overdue").forEach((e) => watch.push(`${e.m.name} is ${e.delay} days overdue${e.m.forecast ? ` (forecast ${D.fmt(e.m.forecast, false)})` : ""}.`));
+      ms.detail.ev.filter((e) => e.status === "Forecast Late").forEach((e) => watch.push(`${e.m.name} is forecast to complete ${e.slip} days after its planned date of ${D.fmt(e.m.due, false)} (forecast ${D.fmt(e.m.forecast, false)}).`));
     }
     const env2 = all.byKey.environment;
     if (!env2.empty) (env2.rag === "Green" ? good : watch).push(`Environment downtime ${N.round1(env2.detail.down)}h this week (${N.pct1(env2.detail.avail)} availability).`);
@@ -52,7 +53,11 @@
   ATS.lookahead = function (env, days) {
     days = days || 28;
     const from = D.add(env.all.asOf, 1), to = D.add(env.all.asOf, days), rows = [];
-    env.data.milestones.filter((m) => !m.completed && inRange(m.due, from, to)).forEach((m) => rows.push({ date: m.due, kind: "Milestone", item: m.name, where: m.topic || "Programme", rag: D.diff(env.all.asOf, m.due) <= env.data.th.msWindow ? "Amber" : "Green" }));
+    env.data.milestones.filter((m) => !m.completed && inRange(m.due, from, to)).forEach((m) => {
+      const slip = m.forecast && m.forecast > m.due ? D.diff(m.due, m.forecast) : 0;
+      const rag = slip ? (m.critical || slip > env.data.th.msWindow ? "Red" : "Amber") : D.diff(env.all.asOf, m.due) <= env.data.th.msWindow ? "Amber" : "Green";
+      rows.push({ date: m.due, kind: "Milestone", item: m.name, where: m.topic || "Programme", rag });
+    });
     const p = env.poap;
     if (p) {
       p.plan.forEach((b) => {

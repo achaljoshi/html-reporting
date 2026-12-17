@@ -212,6 +212,36 @@ test('weeklySeries returns one computed result per week, ending at the requested
   s.forEach((x) => assert.equal(x.res.items.length, 15));
 });
 
+test('milestones: a forecast slip before the due date is Forecast Late, not On Schedule', () => {
+  const th = { msWindow: 5, msAmberShare: 0.2 };
+  const m = { name: 'Go-live rehearsal', due: '2026-10-30', forecast: '2026-11-04', completed: '', critical: false };
+  const ev = K.msEval(m, '2026-09-25', th);
+  assert.equal(ev.status, 'Forecast Late');
+  assert.equal(ev.rag, 'Amber', 'a 5-day slip is Amber, not Green');
+  assert.equal(ev.slip, 5);
+  assert.equal(ev.daysTo, 35);
+  assert.equal(K.msEval({ ...m, critical: true }, '2026-09-25', th).rag, 'Red', 'a critical forecast slip is Red');
+  assert.equal(K.msEval({ ...m, forecast: '2026-11-20' }, '2026-09-25', th).rag, 'Red', 'a slip beyond the amber window is Red');
+  assert.equal(K.msEval({ ...m, forecast: '2026-10-30' }, '2026-09-25', th).status, 'On Schedule', 'a forecast on the due date is not late');
+  assert.equal(K.msEval(m, '2026-11-02', th).status, 'Overdue', 'once the due date passes it is Overdue, not Forecast Late');
+  const data = JSON.parse(JSON.stringify(samples[0].data)); delete data._hols;
+  data.milestones = [m,
+    { name: 'Done thing', due: '2026-09-01', forecast: '', completed: '2026-08-30', critical: false },
+    { name: 'Later thing', due: '2026-12-01', forecast: '', completed: '', critical: false }];
+  const res = K.computeAll(data, K.weekPeriod('2026-09-25'), { today: TODAY }).byKey.milestones;
+  assert.equal(res.detail.forecastLate, 1);
+  assert.equal(res.detail.onSched, 1, 'forecast-late milestones are not counted as on schedule');
+  assert.match(res.position, /1 forecast late/);
+  assert.ok(res.concern.some((s) => /Go-live rehearsal is forecast to complete 5 days after its planned date/.test(s)), res.concern.join(' | '));
+  assert.equal(res.rag, 'Amber', 'one amber of three exceeds the 20% share');
+  // a lone forecast slip among many milestones keeps the KPI Green by share, but still surfaces
+  data.milestones = [m].concat(Array.from({ length: 9 }, (_, i) => ({ name: 'Future ' + i, due: '2027-0' + (i + 1) + '-15', forecast: '', completed: '', critical: false })));
+  const quiet = K.computeAll(data, K.weekPeriod('2026-09-25'), { today: TODAY }).byKey.milestones;
+  assert.equal(quiet.rag, 'Green', 'the amber-share rule is unchanged');
+  assert.match(quiet.position, /1 forecast late/);
+  assert.ok(quiet.concern.some((s) => /forecast to complete 5 days after/.test(s)), 'the slip still surfaces as a concern');
+});
+
 test('delta: direction and goodness follow the metric\'s "better" direction', () => {
   const mk = (cur, prev, better, fmt) => ({ metric: { value: cur, better, fmt: fmt || 'pct' }, prev: { metric: { value: prev } } });
   const up = K.delta(mk(0.9, 0.8, 'up'));
