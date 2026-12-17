@@ -13,6 +13,8 @@ const server = http.createServer((req, res) => {
   const headers = { 'Cache-Control': 'no-store' };
   let rel;
   try { rel = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch (e) { res.writeHead(400, headers); return res.end('Bad request'); }
+  // never serve dotfiles/dot-directories (.git, .env, ...) — this server is for local QA only
+  if (rel.split('/').some((seg) => seg.length > 1 && seg !== '..' && seg.startsWith('.'))) { res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain' }, headers)); return res.end('Not found'); }
   let file = path.join(root, rel);
   if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403, headers); return res.end('Forbidden'); }
   try { if (fs.statSync(file).isDirectory()) file = path.join(file, 'index.html'); } catch (e) { /* handled below */ }
@@ -22,4 +24,4 @@ const server = http.createServer((req, res) => {
     res.end(req.method === 'HEAD' ? undefined : buf);
   });
 });
-server.listen(port, () => console.log('ATS dashboard serving ' + root + ' at http://localhost:' + port));
+server.listen(port, '127.0.0.1', () => console.log('ATS dashboard serving ' + root + ' at http://localhost:' + port));
