@@ -22,7 +22,39 @@
     },
   };
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const merge = (base, over) => { Object.keys(over || {}).forEach((k) => { if (base[k] && typeof base[k] === "object" && !Array.isArray(base[k]) && over[k] && typeof over[k] === "object") merge(base[k], over[k]); else if (k in base || base === DEFAULTS) base[k] = over[k]; }); return base; };
+  const cleanUrl = (u) => String(u || "").trim().replace(/\/+$/, "");
+  const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n || 400) : "");
+  const bool = (v, d) => (typeof v === "boolean" ? v : d);
+  const oneOf = (v, allowed, d) => (allowed.includes(v) ? v : d);
+  const sec = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const cleanMap = (v) => {
+    const out = {};
+    if (v && typeof v === "object" && !Array.isArray(v)) Object.keys(v).slice(0, 200).forEach((k) => {
+      const key = k.trim().toLowerCase().slice(0, 120);
+      if (!key || key === "__proto__" || key === "constructor" || key === "prototype") return;
+      if (typeof v[k] === "string") out[key] = v[k].trim().slice(0, 40);
+    });
+    return out;
+  };
+  // settings from a file (or storage) are untrusted: rebuild them field by field, like ATS.dash.clean does for dashboards
+  const cleanSettings = (input) => {
+    const o = sec(input), sp = sec(o.sharepoint), j = sec(o.jira), c = sec(o.confluence), t = sec(o.tests);
+    return {
+      sharepoint: { siteUrl: cleanUrl(str(sp.siteUrl, 500)), folderUrl: cleanUrl(str(sp.folderUrl, 500)), libraryName: str(sp.libraryName, 200), folderLabel: str(sp.folderLabel, 200), notes: str(sp.notes, 2000) },
+      jira: { baseUrl: cleanUrl(str(j.baseUrl, 500)), authType: oneOf(j.authType, ["bearer", "basic"], "bearer"), username: str(j.username, 200), connectorUrl: cleanUrl(str(j.connectorUrl, 500)), jql: typeof j.jql === "string" ? str(j.jql, 4000) : DEFAULTS.jira.jql, remember: bool(j.remember, false) },
+      confluence: { baseUrl: cleanUrl(str(c.baseUrl, 500)), authType: oneOf(c.authType, ["bearer", "basic"], "bearer"), username: str(c.username, 200), connectorUrl: cleanUrl(str(c.connectorUrl, 500)), spaceKey: str(c.spaceKey, 200), pageFilter: typeof c.pageFilter === "string" ? str(c.pageFilter, 500) : DEFAULTS.confluence.pageFilter, remember: bool(c.remember, false) },
+      tests: {
+        statusBy: oneOf(t.statusBy, ["status", "field"], "status"), statusField: str(t.statusField, 200), statusMap: cleanMap(t.statusMap),
+        portfolioBy: oneOf(t.portfolioBy, ["project", "component", "label", "field", "none"], "project"), portfolioField: str(t.portfolioField, 200), portfolioMap: str(t.portfolioMap, 4000),
+        topicBy: oneOf(t.topicBy, ["component", "label", "fixVersion", "field", "none"], "component"), topicField: str(t.topicField, 200),
+        autoBy: oneOf(t.autoBy, ["label", "component", "issuetype", "field", "none"], "label"), autoField: str(t.autoField, 200),
+        autoValues: typeof t.autoValues === "string" ? str(t.autoValues, 500) : DEFAULTS.tests.autoValues, candidateValues: typeof t.candidateValues === "string" ? str(t.candidateValues, 500) : DEFAULTS.tests.candidateValues,
+        feedKpi: bool(t.feedKpi, false), feedDashboard: str(t.feedDashboard, 80),
+      },
+    };
+  };
+  const hostOf = (u) => { const s = cleanUrl(u); if (!s) return ""; try { return new URL(s).host.toLowerCase(); } catch (e) { return s.toLowerCase(); } };
+  const svcHost = (c, svc) => hostOf((c[svc] && (c[svc].connectorUrl || c[svc].baseUrl)) || "");
 
   let cfg = clone(DEFAULTS), secrets = {};
   // storage can be missing (Node tests) or blocked (private mode): then settings simply last for this page view
@@ -32,7 +64,7 @@
   const read = (store, key) => { try { return JSON.parse(store.getItem(key) || "null"); } catch (e) { return null; } };
   const write = (store, key, val) => { try { if (val == null) store.removeItem(key); else store.setItem(key, JSON.stringify(val)); } catch (e) { /* storage blocked */ } };
   const load = () => {
-    cfg = merge(clone(DEFAULTS), read(LS, KEY) || {});
+    cfg = cleanSettings(read(LS, KEY));
     secrets = Object.assign({}, read(SS, SKEY) || {}, read(LS, SKEY) || {});
   };
   const persistSecrets = () => {
@@ -61,17 +93,28 @@
 
   // settings file (no secrets) so the same configuration can be kept next to the Excel files and loaded on another machine
   S.exportObject = () => ({ app: "ats-dashboard-settings", version: 1, exportedAt: new Date().toISOString(), settings: clone(cfg) });
-  S.importObject = (o) => {
+  S.importObject = (o, opts) => {
     if (!o || o.app !== "ats-dashboard-settings" || !o.settings) throw new Error("This is not an ATS settings file.");
-    cfg = merge(clone(DEFAULTS), o.settings);
+    const next = cleanSettings(o.settings);
+    // a stored token must never be silently redirected: if the file changes the host a token would be sent to, the user confirms first
+    const hostChanges = ["jira", "confluence"].map((svc) => ({ svc, from: svcHost(cfg, svc), to: svcHost(next, svc) })).filter((h) => secrets[h.svc] && h.to && h.to !== h.from);
+    if (hostChanges.length && !(opts && opts.allowHostChange)) {
+      const err = new Error("This settings file changes where your stored token will be sent: " + hostChanges.map((h) => (h.svc === "jira" ? "Jira" : "Confluence") + " " + (h.from || "(none)") + " → " + h.to).join("; ") + ". Confirm to continue; the stored token for that service will be removed.");
+      err.hostChanges = hostChanges;
+      throw err;
+    }
+    const droppedSecrets = hostChanges.map((h) => h.svc);
+    droppedSecrets.forEach((svc) => delete secrets[svc]);   // the token was issued for the old host
+    cfg = next;
     write(LS, KEY, cfg);
     persistSecrets();
     ATS.emit("settings", "*");
+    return { hostChanges, droppedSecrets };
   };
   S.isConfigured = (svc) => { const c = cfg[svc]; return !!(c && (c.connectorUrl || c.baseUrl) && secrets[svc]); };
 
   // normalise a user-typed base URL: trim, drop trailing slashes and a trailing /secure/... or /jira? left as typed except the slashes
-  S.cleanUrl = (u) => String(u || "").trim().replace(/\/+$/, "");
+  S.cleanUrl = cleanUrl;
   S.list = (s) => String(s || "").split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
 
   load();

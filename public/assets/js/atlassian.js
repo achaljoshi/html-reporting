@@ -16,6 +16,9 @@
   A.AtlError = AtlError;
 
   const root = (svc) => S.cleanUrl(S.get(svc + ".connectorUrl") || S.get(svc + ".baseUrl"));
+  const parseBase = (base) => { try { return new URL(base); } catch (e) { return null; } };
+  const isLoopback = (hostname) => { const h = String(hostname || "").toLowerCase(); return h === "localhost" || h.endsWith(".localhost") || h === "127.0.0.1" || h === "::1"; };
+  A.host = (svc) => { const u = parseBase(root(svc)); return u ? u.host : ""; };
   const b64 = (s) => btoa(unescape(encodeURIComponent(s)));
   A.headers = (svc) => {
     const c = S.get(svc), tok = S.secret(svc), h = { Accept: "application/json" };
@@ -28,7 +31,9 @@
     opts = opts || {};
     const base = root(svc);
     if (!base) throw new AtlError("config", `${svc === "jira" ? "Jira" : "Confluence"} URL is not set. Open Settings and enter it.`);
-    if (!/^https?:\/\//i.test(base)) throw new AtlError("config", "The URL must start with https:// (or http://).");
+    const u = parseBase(base);
+    if (!u || (u.protocol !== "https:" && u.protocol !== "http:")) throw new AtlError("config", "The URL must start with https://.");
+    if (u.protocol === "http:" && !isLoopback(u.hostname)) throw new AtlError("config", "Refusing to send your token over plain http:// to " + u.host + ". Use the https:// address, or run the local connector and put its http://localhost address in Connector URL.");
     if (!S.secret(svc) && !S.get(svc + ".connectorUrl")) throw new AtlError("config", `No token for ${svc === "jira" ? "Jira" : "Confluence"}. Paste a Personal Access Token in Settings.`);
     const q = params ? "?" + Object.keys(params).filter((k) => params[k] != null && params[k] !== "").map((k) => encodeURIComponent(k) + "=" + encodeURIComponent(params[k])).join("&") : "";
     const url = base + path + q;

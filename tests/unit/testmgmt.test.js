@@ -23,9 +23,52 @@ test('settings: defaults, set/get, tokens are never in the exported file, a wron
   reset();
   assert.throws(() => S.importObject({ app: 'something-else' }), /not an ATS settings file/);
   S.importObject(JSON.parse(file));
-  assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com/');
+  assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com', 'imported URLs are cleaned (trailing slash dropped)');
   assert.equal(S.secret('jira'), '', 'tokens are typed again on each machine');
   assert.deepEqual(S.list(' a, b;c\n d '), ['a', 'b', 'c', 'd']);
+});
+
+test('settings import: unknown and dangerous keys are dropped, wrong types fall back to defaults', () => {
+  reset();
+  const evil = JSON.parse('{"app":"ats-dashboard-settings","settings":{"jira":{"baseUrl":"https://jira.example.com/","authType":"oauth","remember":"yes","evil":1},"tests":{"statusBy":"banana","statusMap":{" Passed ":"passed","__proto__":{"x":1},"constructor":"passed"}},"__proto__":{"polluted":true},"extraTop":1}}');
+  S.importObject(evil);
+  assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com');
+  assert.equal(S.get('jira.authType'), 'bearer', 'an auth type the UI does not offer falls back to the default');
+  assert.equal(S.get('jira.remember'), false, 'a non-boolean remember falls back to false');
+  assert.equal(S.get('jira.evil'), undefined, 'unknown keys are dropped');
+  assert.equal(S.get('tests.statusBy'), 'status');
+  assert.deepEqual(S.get('tests.statusMap'), { passed: 'passed' }, 'status map keys are trimmed/lowercased and dangerous keys dropped');
+  assert.equal({}.polluted, undefined, 'no prototype pollution');
+  assert.equal(S.all().extraTop, undefined);
+  reset();
+});
+
+test('settings import: changing the host a stored token is sent to needs confirmation and drops the token', () => {
+  reset();
+  S.set('jira.baseUrl', 'https://jira.example.com'); S.setSecret('jira', 'tok-1');
+  const file = { app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'https://evil.example.net' } } };
+  assert.throws(() => S.importObject(file), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].svc === 'jira' && e.hostChanges[0].from === 'jira.example.com' && e.hostChanges[0].to === 'evil.example.net' && /evil\.example\.net/.test(e.message));
+  assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com', 'nothing is applied before confirmation');
+  assert.equal(S.secret('jira'), 'tok-1');
+  const r = S.importObject(file, { allowHostChange: true });
+  assert.deepEqual(r.droppedSecrets, ['jira']);
+  assert.equal(S.get('jira.baseUrl'), 'https://evil.example.net');
+  assert.equal(S.secret('jira'), '', 'the token issued for the old host is removed');
+  // same host, new path: no confirmation needed and the token stays
+  S.setSecret('jira', 'tok-2');
+  S.importObject({ app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'https://evil.example.net/jira' } } });
+  assert.equal(S.secret('jira'), 'tok-2');
+  reset();
+});
+
+test('connector: a token is never sent over plain http to a non-loopback host', async () => {
+  reset();
+  S.set('jira.baseUrl', 'http://jira.example.com'); S.setSecret('jira', 'tok');
+  await assert.rejects(A.jiraTest(), (e) => e.kind === 'config' && /https/.test(e.message));
+  assert.equal(A.host('jira'), 'jira.example.com');
+  S.set('jira.baseUrl', 'ftp://jira.example.com');
+  await assert.rejects(A.jiraTest(), (e) => e.kind === 'config');
+  reset();
 });
 
 test('status buckets: your mapping wins, then sensible guesses, otherwise Not run flagged unmapped', () => {
