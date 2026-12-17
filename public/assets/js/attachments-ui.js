@@ -240,7 +240,7 @@
   ATS.pages.evidence = function (env) {
     const U = ATS.ui, items = A.forPortfolio(ATS.store.current);
     const prefix = env.prefix, state = (ATS.pages._evState = ATS.pages._evState || { q: "", kind: "all" });
-    const foot = `Source: attachments inside the Excel workbooks · ${esc(env.data.config.programName)}`;
+    const foot = `Source: attachments inside the Excel workbooks · ${env.data.config.programName}`;
     if (!items.length) {
       return { html: U.slide({ id: prefix + "slide-evidence", eyebrow: "Appendix", title: "Evidence library", sub: "Pictures and Outlook emails attached in the workbooks", single: true, foot,
         left: `<div class="sx-callout info"><b>No attachments found in this portfolio's workbooks.</b><br>In Excel, put a picture on a note's row with <i>Insert → Pictures</i>, or an email with <i>Insert → Object → Create from file</i> (tick <i>Display as icon</i> and pick the .msg), or drag an email from Outlook onto the row. Save, then click <b>Refresh data</b>. Each attachment shows next to its note, defect, risk or plan item and is collected here.</div>` }), draw() {} };

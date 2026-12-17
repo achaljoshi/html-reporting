@@ -21,7 +21,7 @@
     const quarter = res.cadence === "Quarterly" && env.period.type === "month" ? ` · quarter to date (${D.quarterOf(env.period.end).label})` : "";
     const sub = `${ml(env.period.label)}${quarter} · <b>${ml(res.position)}</b>${res.positionOverridden ? " (as written in Commentary)" : ""}`;
     const foot = `Source: ${ml(env.data.config.programName)} · data as of ${D.fmt(env.all.asOf)}${ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : ""}`;
-    const html = U.slide({ id: env.prefix + "slide-" + key, eyebrow: eyebrow || res.group, title: opts.title || res.name, sub, badge: U.ragBadge(res), left: body.left, right: U.narrative(res), foot });
+    const html = U.slide({ id: env.prefix + "slide-" + key, eyebrow: eyebrow || res.group, title: opts.title || res.name, sub: U.raw(sub), badge: U.ragBadge(res), left: body.left, right: U.narrative(res), foot: U.raw(foot) });
     return { html, draw: body.draw };
   };
 
@@ -57,7 +57,7 @@
     if (mode === "tiles") series = K.weeklySeries(env.data, env.period.end, 8, { raid: env.raid, today: all.asOf > env.period.end ? env.period.end : undefined });
     const tiles = mode === "tiles"
       ? `<div class="sx-tiles">${sc.map((x) => U.tile(x, { vals: series.map((s) => (s.res.byKey[x.key].metric ? s.res.byKey[x.key].metric.value : null)) })).join("")}</div>`
-      : U.table(["KPI", "Current position", "RAG", "Commentary"], sc.map((x) => [`<b>${ml(x.name)}</b>`, ml(x.position), R.chip(x.rag), ml(x.exec)]), { wrap: true });
+      : U.table(["KPI", "Current position", "RAG", "Commentary"], sc.map((x) => [U.raw(`<b>${ml(x.name)}</b>`), x.position, U.raw(R.chip(x.rag)), x.exec]), { wrap: true });
     const toggle = `<div class="toggle-pill" id="${env.prefix}sc-mode"><button data-m="tiles" class="${mode === "tiles" ? "active" : ""}">Tiles</button><button data-m="table" class="${mode === "table" ? "active" : ""}">Table</button></div>`;
     const html = `<article class="sx-slide" id="${env.prefix}slide-scorecard">
       <header class="sx-slide-head"><div><div class="sx-slide-eyebrow">${ml(o.eyebrow || "Overview")}</div><h3>${ml(o.title || "Overall Dashboard")}</h3><div class="sx-slide-sub">${ml(env.period.label)} · click any tile to open the KPI page</div></div>${toggle}</header>
@@ -97,15 +97,15 @@
     const overall = `<tr><td class="topic"><b>Overall (declared)</b></td>${cols.map((c) => `<td><span class="sx-cellrag" style="background:${R.color(c.res.overall.rag)}">${U.ragLetter(c.res.overall.rag)}</span></td>`).join("")}</tr>`;
     const left = `<div class="table-wrap"><table class="sx-matrix"><thead><tr><th style="text-align:left">KPI</th>${head}</tr></thead><tbody>${overall}${body}</tbody></table></div>
       <p class="sx-empty-note">Each dot is recalculated from your logs <i>as of the end of that ${isMonth ? "month" : "week"}</i> — hover for the position, click a KPI name to open its page.</p>`;
-    const html = U.slide({ id: env.prefix + "slide-history", eyebrow: o.eyebrow || "Trend", title: o.title || "RAG History", sub: isMonth ? "Month by month" : "Last 12 weeks", left, single: true, foot: "Source: " + ml(env.data.config.programName) + (ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : "") });
+    const html = U.slide({ id: env.prefix + "slide-history", eyebrow: o.eyebrow || "Trend", title: o.title || "RAG History", sub: isMonth ? "Month by month" : "Last 12 weeks", left, single: true, foot: U.raw("Source: " + ml(env.data.config.programName) + (ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : "")) });
     return { html, draw(root) { root.querySelectorAll("[data-kpi]").forEach((c) => (c.onclick = () => env.open(c.dataset.kpi))); } };
   };
 
   ATS.pages.lessons = function (env) {
     const rows = env.data.lessons.slice().sort((a, b) => ((a.date || "") < (b.date || "") ? 1 : -1));
-    const tbl = rows.length ? U.table(["Date", "Category", "Lesson learned", "Improvement action", "Owner", "Status"], rows.map((r) => [r.date ? D.fmt(r.date, false) : "—", ml(r.category), ml(r.lesson) + U.att(r, "Lesson — " + r.lesson.slice(0, 50)), ml(r.action), ml(r.owner), ml(r.status)]), { wrap: true })
+    const tbl = rows.length ? U.table(["Date", "Category", "Lesson learned", "Improvement action", "Owner", "Status"], rows.map((r) => [r.date ? D.fmt(r.date, false) : "—", r.category, U.raw(ml(r.lesson) + U.att(r, "Lesson — " + r.lesson.slice(0, 50))), r.action, r.owner, r.status]), { wrap: true })
       : `<div class="sx-callout info">No lessons recorded yet. Add rows to the <b>Lessons_Learned</b> sheet of your workbook.</div>`;
-    const html = U.slide({ id: env.prefix + "slide-lessons", eyebrow: "Risks, Issues & Lessons — Lessons Learned", title: "Lessons Learned", sub: "Post-transition lessons and improvement actions", left: tbl, single: true, foot: "Source: Lessons_Learned sheet" + (ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : "") });
+    const html = U.slide({ id: env.prefix + "slide-lessons", eyebrow: "Risks, Issues & Lessons — Lessons Learned", title: "Lessons Learned", sub: "Post-transition lessons and improvement actions", left: tbl, single: true, foot: U.raw("Source: Lessons_Learned sheet" + (ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : "")) });
     return { html, draw() {} };
   };
 

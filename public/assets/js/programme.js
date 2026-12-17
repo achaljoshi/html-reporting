@@ -94,7 +94,7 @@
     const opts = K.KPI_META.map((m) => `<option value="${m.key}" ${m.key === st.kpi ? "selected" : ""}>${esc(m.name)}</option>`).join("");
     const have = rows.filter((r) => kpi(r, st.kpi).metric && kpi(r, st.kpi).metric.value != null);
     const meta = K.metaByKey[st.kpi];
-    const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [`<a data-open="${esc(r.name)}" data-page="${st.kpi}" style="cursor:pointer;font-weight:700">${ml(r.name)}</a>`, ml(x.position), R.chip(x.rag), U.deltaChip(x) || "—"]; }), { wrap: true });
+    const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [U.raw(`<a data-open="${esc(r.name)}" data-page="${st.kpi}" style="cursor:pointer;font-weight:700">${ml(r.name)}</a>`), x.position, U.raw(R.chip(x.rag)), U.raw(U.deltaChip(x) || "—")]; }), { wrap: true });
     return `<div class="sx-toolbar"><label>KPI</label><select id="pg-kpi">${opts}</select><span class="sx-dim">${have.length} of ${rows.length} portfolios have data for ${ml(meta.name)}</span></div>
       <div class="sx-chartbox" style="height:${Math.max(240, have.length * 34 + 60)}px"><canvas id="pg-cmp"></canvas></div>${tbl}`;
   }
@@ -102,13 +102,13 @@
   function registers(rows) {
     const q = st.q.toLowerCase();
     const defs = {
-      tsr: { label: "TSRs", heads: ["Portfolio", "TSR", "Received", "Returned", "Working days", "SLA"], get: (r) => (kpi(r, "tsr").detail.items || []).map((x) => [r.name, `<b>${ml(x.t.ref)}</b>`, D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), `<b>${x.wd}</b>`, x.over ? R.chip("Red", "Over") : R.chip("Green", "Within")]) },
-      defects: { label: "Open defects", heads: ["Portfolio", "ID", "Summary", "Priority", "Status", "Age (WD)", "Owner"], get: (r) => { const a = kpi(r, "aging"); return a.empty ? [] : a.detail.open.map((x) => [r.name, `<b>${ml(x.d.id)}</b>`, ml(x.d.summary), ml(x.d.priority), ml(x.d.status), `<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`, ml(x.d.owner)]); } },
-      milestones: { label: "Milestones at risk", heads: ["Portfolio", "Milestone", "Due", "Status", "Delay (days)"], get: (r) => { const m = kpi(r, "milestones"); return m.empty ? [] : m.detail.ev.filter((e) => e.status === "Overdue" || e.status === "Forecast Late" || e.rag === "Amber" || e.status === "Completed Late").map((e) => [r.name, ml(e.m.name), D.fmt(e.m.due, false), `${R.chip(e.rag, e.status)}`, e.delay || "—"]); } },
-      raid: { label: "High RAID items", heads: ["Portfolio", "ID", "Item", "Rating", "Owner"], get: (r) => { const x = kpi(r, "raid"); if (x.empty) return []; const hi = (i) => i.rating === "High" || i.rating === "Very High"; return x.detail.risksOpen.filter(hi).map((i) => [r.name, `<b>${ml(i.id)}</b>`, ml(i.title), ATS.raid.ratingChip(i.rating), ml(i.owner)]).concat(x.detail.issuesOpen.filter(hi).map((i) => [r.name, `<b>${ml(i.id)}</b>`, ml(i.title), ATS.raid.ratingChip(i.rating), ml(i.owner)])); } },
+      tsr: { label: "TSRs", heads: ["Portfolio", "TSR", "Received", "Returned", "Working days", "SLA"], get: (r) => (kpi(r, "tsr").detail.items || []).map((x) => [r.name, U.raw(`<b>${ml(x.t.ref)}</b>`), D.fmt(x.t.received, false), x.open ? "Open" : D.fmt(x.t.returned, false), U.raw(`<b>${x.wd}</b>`), U.raw(x.over ? R.chip("Red", "Over") : R.chip("Green", "Within"))]) },
+      defects: { label: "Open defects", heads: ["Portfolio", "ID", "Summary", "Priority", "Status", "Age (WD)", "Owner"], get: (r) => { const a = kpi(r, "aging"); return a.empty ? [] : a.detail.open.map((x) => [r.name, U.raw(`<b>${ml(x.d.id)}</b>`), x.d.summary, x.d.priority, x.d.status, U.raw(`<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`), x.d.owner]); } },
+      milestones: { label: "Milestones at risk", heads: ["Portfolio", "Milestone", "Due", "Status", "Delay (days)"], get: (r) => { const m = kpi(r, "milestones"); return m.empty ? [] : m.detail.ev.filter((e) => e.status === "Overdue" || e.status === "Forecast Late" || e.rag === "Amber" || e.status === "Completed Late").map((e) => [r.name, e.m.name, D.fmt(e.m.due, false), U.raw(R.chip(e.rag, e.status)), e.delay || "—"]); } },
+      raid: { label: "High RAID items", heads: ["Portfolio", "ID", "Item", "Rating", "Owner"], get: (r) => { const x = kpi(r, "raid"); if (x.empty) return []; const hi = (i) => i.rating === "High" || i.rating === "Very High"; return x.detail.risksOpen.filter(hi).map((i) => [r.name, U.raw(`<b>${ml(i.id)}</b>`), i.title, U.raw(ATS.raid.ratingChip(i.rating)), i.owner]).concat(x.detail.issuesOpen.filter(hi).map((i) => [r.name, U.raw(`<b>${ml(i.id)}</b>`), i.title, U.raw(ATS.raid.ratingChip(i.rating)), i.owner])); } },
     };
     const d = defs[st.reg];
-    let data = [].concat(...rows.map(d.get)).filter((r) => !q || r.join(" ").toLowerCase().includes(q));
+    let data = [].concat(...rows.map(d.get)).filter((r) => !q || r.map((c) => (c && typeof c === "object" ? c.raw : c)).join(" ").toLowerCase().includes(q));
     const total = data.length; data = data.slice(0, 250);
     return `<div class="sx-toolbar"><div class="toggle-pill" id="pg-reg">${Object.keys(defs).map((k) => `<button data-r="${k}" class="${k === st.reg ? "active" : ""}">${defs[k].label}</button>`).join("")}</div>
       <div class="search-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="pg-q" type="text" placeholder="Filter all portfolios…" value="${esc(st.q)}"></div><span class="sx-dim">${total} row${total === 1 ? "" : "s"}</span></div>
@@ -146,7 +146,7 @@
         </div>
       </div>
       <div class="sx-stats" style="margin-bottom:16px">
-        ${U.stat(`<span style="color:${C.green}">${a.rag.Green}</span> / <span style="color:${C.amber}">${a.rag.Amber}</span> / <span style="color:${C.red}">${a.rag.Red}</span>`, "Green / Amber / Red portfolios")}
+        ${U.stat(U.raw(`<span style="color:${C.green}">${a.rag.Green}</span> / <span style="color:${C.amber}">${a.rag.Amber}</span> / <span style="color:${C.red}">${a.rag.Red}</span>`), "Green / Amber / Red portfolios")}
         ${U.stat(a.planned ? N.pct(a.exec / a.planned) : "—", "Test cases executed")}${U.stat(a.openDef, "Open defects")}${U.stat(a.tsrOver, "TSRs over SLA")}${U.stat(a.msOver, "Overdue milestones")}${U.stat(a.budget ? N.gbpK(a.spend) + " / " + N.gbpK(a.budget) : "—", "Spend / budget")}${U.stat(a.raidHigh, "High RAID items")}
       </div>
       <div class="toggle-pill" id="pg-tabs" style="margin-bottom:14px">${[["heatmap", "Heat-map"], ["cards", "Portfolio cards"], ["compare", "Compare a KPI"], ["registers", "Registers"]].map(([k, l]) => `<button data-t="${k}" class="${k === st.tab ? "active" : ""}">${l}</button>`).join("")}</div>
