@@ -154,6 +154,12 @@
 .tm-legend{display:flex;gap:16px;flex-wrap:wrap;margin:10px 0 16px;font-size:12px;color:var(--text-2);}
 .tm-legend span{display:inline-flex;gap:6px;align-items:center;}.tm-legend i{width:12px;height:12px;border-radius:3px;display:inline-block;}
 .tm-tile2.lv-early,.tm-legend .lv-early i{background:#cfe2fb;}
+/* dark theme: deep tile tints so the (flipped) light tile text stays AA-readable */
+:root[data-theme="dark"] .tm-tile2.lv-ok,:root[data-theme="dark"] .tm-legend .lv-ok i{background:#14532d;}
+:root[data-theme="dark"] .tm-tile2.lv-near,:root[data-theme="dark"] .tm-legend .lv-near i{background:#7c4a03;}
+:root[data-theme="dark"] .tm-tile2.lv-far,:root[data-theme="dark"] .tm-legend .lv-far i{background:#7f1d1d;}
+:root[data-theme="dark"] .tm-tile2.lv-none,:root[data-theme="dark"] .tm-legend .lv-none i{background:#27313d;}
+:root[data-theme="dark"] .tm-tile2.lv-early,:root[data-theme="dark"] .tm-legend .lv-early i{background:#1d4e79;}
 .tm-mapby{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:0 0 10px;}
 .tm-mapby button{border:1px solid var(--line);background:var(--surface);border-radius:16px;padding:4px 12px;font-size:12px;font-weight:600;color:var(--text);cursor:pointer;}
 .tm-mapby button.on{background:var(--navy);border-color:var(--navy);color:#fff;}

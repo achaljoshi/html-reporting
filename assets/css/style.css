@@ -23,7 +23,7 @@
   --fill: #eef1f6;       /* light gray fill (chart grid, chips) */
   --text: #344054;       /* strong body text */
   --text-2: #475467;     /* secondary text */
-  --muted: #98a2b3;      /* faint text / icons */
+  --muted: #5f6b7f;      /* faint text / icons (dark enough for AA on surfaces) */
   --line-2: #d0d5dd;     /* stronger divider */
   --ok-bg: #ecfdf3;   --ok-ink: #067647;
   --bad-bg: #fef3f2;  --bad-ink: #b42318;
@@ -37,13 +37,15 @@
   --panel-ex-bg: #f8fafc;
   --panel-up-bg: #fffaf0; --panel-up-line: #f3e3bd;
   --ok-line: #bfe9cf; --bad-line: #f4c7c2;
+  --table-head-bg: #f9fafb; --row-hover-bg: #f8fafc;   /* table header strip / row hover */
+  --breach-bg: #fef6f6; --breach-hover-bg: #fdecec;    /* breach rows */
   color-scheme: light;
 }
 /* Dark theme: data-theme is always set (pre-paint script in index.html + theme.js), so one block is enough. */
 :root[data-theme="dark"]{
   --ink: #eef2f8; --sub: #93a0b2; --line: #2b3542; --bg: #0e141b; --card: #171f29;
   --surface: #171f29; --surface-2: #1e2732; --surface-3: #27313d; --fill: #27313d;
-  --text: #d7dee8; --text-2: #b7c1cf; --muted: #7a8899; --line-2: #3a4556;
+  --text: #d7dee8; --text-2: #b7c1cf; --muted: #93a0b2; --line-2: #3a4556;
   --ok-bg: #10261b; --ok-ink: #5fd39b; --bad-bg: #2a1718; --bad-ink: #f3a39c;
   --warn-bg: #2a2212; --warn-ink: #f0c070; --accent-bg: #0f2b29; --accent-ink: #5fd0c9;
   --topbar-bg: rgba(14,20,27,.85);
@@ -54,6 +56,8 @@
   --panel-ex-bg: #1e2732;
   --panel-up-bg: #2a2212; --panel-up-line: #5a4a1f;
   --ok-line: #1d4a35; --bad-line: #5a2b28;
+  --table-head-bg: #1e2732; --row-hover-bg: #1e2732;
+  --breach-bg: #2a1718; --breach-hover-bg: #331c1a;
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.35);
   --shadow-lg: 0 8px 24px rgba(0,0,0,.45), 0 2px 6px rgba(0,0,0,.35);
   color-scheme: dark;
@@ -152,7 +156,7 @@ select:focus{outline:2px solid rgba(14,165,160,.35);}
 }
 .btn svg{width:15px;height:15px;}
 .btn:active{transform:translateY(1px);}
-.btn-primary{background:linear-gradient(135deg,var(--teal-2),#0d8f8b);color:#fff;box-shadow:0 4px 12px rgba(14,165,160,.28);}
+.btn-primary{background:linear-gradient(135deg,#0a7c78,#0b6e6a);color:#fff;box-shadow:0 4px 12px rgba(14,165,160,.28);}
 .btn-primary:hover{box-shadow:0 6px 16px rgba(14,165,160,.38);}
 .btn-outline{background:var(--surface);border-color:var(--line);color:var(--ink);}
 .btn-outline:hover{border-color:#c6cddb;}
@@ -165,7 +169,7 @@ select:focus{outline:2px solid rgba(14,165,160,.35);}
   display:flex;background:var(--fill);border-radius:9px;padding:3px;gap:2px;
 }
 .toggle-pill button{
-  border:none;background:transparent;padding:6px 12px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--sub);cursor:pointer;
+  border:none;background:transparent;padding:6px 12px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--text-2);cursor:pointer;
 }
 .toggle-pill button.active{background:var(--surface);color:var(--heading);box-shadow:var(--shadow);}
 
@@ -250,7 +254,7 @@ select:focus{outline:2px solid rgba(14,165,160,.35);}
 .table-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--line);}
 table.data-table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px;}
 table.data-table thead th{
-  text-align:left;padding:10px 14px;background:#f9fafb;color:var(--sub);
+  text-align:left;padding:10px 14px;background:var(--table-head-bg);color:var(--sub);
   font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;
   border-bottom:1px solid var(--line);position:sticky;top:0;cursor:pointer;user-select:none;
   white-space:nowrap;
@@ -258,9 +262,9 @@ table.data-table thead th{
 table.data-table thead th:hover{color:var(--ink);}
 table.data-table thead th .arrow{font-size:10px;opacity:.5;margin-left:4px;}
 table.data-table tbody td{padding:9px 14px;border-bottom:1px solid #f0f2f6;white-space:nowrap;}
-table.data-table tbody tr:hover{background:#f8fafc;}
-table.data-table tbody tr.breach-row{background:#fef6f6;}
-table.data-table tbody tr.breach-row:hover{background:#fdecec;}
+table.data-table tbody tr:hover{background:var(--row-hover-bg);}
+table.data-table tbody tr.breach-row{background:var(--breach-bg);}
+table.data-table tbody tr.breach-row:hover{background:var(--breach-hover-bg);}
 
 .toolbar-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;}
 .search-box{

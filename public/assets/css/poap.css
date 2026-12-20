@@ -430,7 +430,7 @@ body.poap-drawer-open .poap-tip{z-index:130;}
 .poap-tsum{height:5px;border-radius:3px;}
 .poap-hl{display:none;position:absolute;left:0;right:0;z-index:7;pointer-events:none;background:var(--t16);box-shadow:inset 3px 0 0 var(--hc,#0ea5a0),inset 0 1px 0 var(--t45),inset 0 -1px 0 var(--t45);}
 .poap-hl.is-group{background:var(--t11);}
-@media print{.poap-hl{display:none;position:absolute;left:0;right:0;z-index:7;pointer-events:none;background:var(--t16);box-shadow:inset 3px 0 0 var(--hc,#0ea5a0),inset 0 1px 0 var(--t45),inset 0 -1px 0 var(--t45);}
+@media print{.poap-hl{display:none;position:absolute;left:0;right:0;z-index:7;pointer-events:none;background:var(--t16);box-shadow:inset 3px 0 0 var(--hc,#0ea5a0),inset 0 1px 0 var(--t45),inset 0 -1px 0 var(--t45);}}
 
 .poap-pp-tb{position:relative;z-index:10;}
 .poap-pp-tb.has-open{z-index:60;}
@@ -441,3 +441,5 @@ body.poap-drawer-open .poap-tip{z-index:130;}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .poap-root,:root:not([data-theme="light"]) .poap-tip,:root:not([data-theme="light"]) .poap-drawer{--poap-ink:#e8edf5;--poap-mut:var(--sub);--poap-line:var(--line);--poap-soft:var(--surface-2);}}
 :root[data-theme="dark"] .poap-kpi{background:var(--surface-2);}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .poap-kpi{background:var(--surface-2);}}
+/* dark: the selected KPI chip keeps the dark surface fill (the .poap-kpi dark rule above outranks
+   .poap-kpi.on's ink fill), so its white label text stays readable; the light ink border marks it selected */
