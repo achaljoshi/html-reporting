@@ -128,6 +128,31 @@ test('PDF export locks navigation, period stepping and re-entry until it finishe
   await page.evaluate(() => document.querySelector('#view-monthly .sx-controls button[title="Previous"]').click());
   expect(await periodHead.innerText()).toBe(periodBefore);
 
+  // rail navigation is refused too: rail buttons call sec.go directly, so read the active
+  // page synchronously around the click (the export loop cannot interleave inside one turn)
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const rail = await page.evaluate(() => {
+    const active = () => document.querySelector('#view-monthly .sx-rail button.active');
+    const before = active().dataset.page;
+    const target = Array.from(document.querySelectorAll('#view-monthly .sx-rail button[data-page]')).find((b) => b.dataset.page !== before);
+    target.click();
+    return { before, after: active().dataset.page };
+  });
+  expect(rail.after).toBe(rail.before);
+
+  // the period picker is refused too: the "All" quick button flows through setKeys, which
+  // must not change the selection mid-export (later pages would render a different period
+  // under the original cover/filename). Heading read synchronously around the click.
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const picker = await page.evaluate(() => {
+    const head = () => document.querySelector('#view-monthly .sx-head h2').innerText;
+    const before = head();
+    document.querySelector('#view-monthly [data-q="all"]').click();
+    return { before, after: head() };
+  });
+  expect(picker.after).toBe(picker.before);
+  expect(picker.after).toBe(periodBefore);
+
   // a second export attempt (double-click path) is refused by the busy flag
   await page.evaluate(() => ATS.exportPdf());
 
