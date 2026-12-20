@@ -301,3 +301,35 @@ test('automation RAG: rated on the lower of test-data and test-case automation, 
   // improving lower measure is Green even below target
   assert.equal(auto(80, 80, [50, 50]).rag, 'Green', 'lower measure improved 50% -> 80%');
 });
+
+test('leakage: production defects with unrecognised priorities are unbanded, counted, and floor the RAG at Amber', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    [['UNB-1', '', '1'], ['UNB-2', '1', '1'], ['UNB-3', 'Sev1', '1'], ['UNB-4', 'Major', '2']].forEach(([id, pri, sev]) =>
+      c.append({ 'Defect ID': id, Summary: 'Unbanded production defect', Priority: pri, Severity: sev, 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Production' }));
+  });
+  const data = K.parse(wb);
+  assert.equal(data.defects.length, 4);
+  const lk = K.computeAll(data, K.monthPeriod('2026-09'), { today: TODAY }).byKey.leakage;
+  assert.equal(lk.metric.value, 4, 'all four production defects are counted');
+  assert.deepEqual(lk.detail.counts, [0, 0, 0], 'none of them fall in a P1/P2/P3 band');
+  assert.equal(lk.detail.unbanded, 4);
+  assert.equal(lk.detail.counts.reduce((a, b) => a + b, 0) + lk.detail.unbanded, lk.metric.value, 'banded + unbanded = production total');
+  assert.equal(lk.rag, 'Amber', 'leakage cannot be Green while production defects are unbanded');
+  assert.equal(lk.autoRag, 'Amber');
+  assert.match(lk.highlights.join(' '), /unreadable priority/);
+  assert.match(lk.concern.join(' '), /unbanded/);
+});
+
+test('leakage: recognised priorities keep their existing banding (a production P1 is Red, none unbanded)', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ 'Defect ID': 'BND-1', Summary: 'Banded production defect', Priority: 'P1', Severity: '1', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Production' });
+  });
+  const lk = K.computeAll(K.parse(wb), K.monthPeriod('2026-09'), { today: TODAY }).byKey.leakage;
+  assert.deepEqual(lk.detail.counts, [1, 0, 0]);
+  assert.equal(lk.detail.unbanded, 0);
+  assert.equal(lk.rag, 'Red');
+});

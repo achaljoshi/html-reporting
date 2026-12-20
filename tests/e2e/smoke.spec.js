@@ -536,3 +536,12 @@ test('dev server refuses dotfiles but still serves the app', async ({ request })
   expect((await request.get('/assets/.hidden')).status()).toBe(404);
   expect((await request.get('/index.html')).status()).toBe(200);
 });
+
+test('Programme Overview: portfolios with defects but no weekly rows show the load prompt instead of crashing', async ({ page }) => {
+  const errors = await openApp(page);
+  await page.evaluate(() => ATS.portfolioNames().forEach((n) => { ATS.store.portfolios[n].kpi.snapshots = []; }));
+  await go(page, 'monthly', 'Monthly Council');
+  await go(page, 'programme', 'Programme Overview');
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
+  expect(errors).toEqual([]);
+});

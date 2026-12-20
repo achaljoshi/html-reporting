@@ -191,7 +191,7 @@
   P.leakage = function (res, ctx) {
     const d = res.detail, p = ctx.prefix;
     const banner = res.notInProd ? `<div class="sx-callout info"><b>Not in production.</b> The solution has not been deployed yet, so there is no leakage data for ${ml(d.quarter)}. This KPI activates automatically once a <i>Production Go-Live Date</i> is set in Config or a defect is logged with Found In = Production.</div>` : "";
-    const left = `${banner}<div class="sx-stats">${U.stat(d.counts[0], "P1 in production")}${U.stat(d.counts[1], "P2 in production")}${U.stat(d.counts[2], "P3 in production")}${U.stat(d.quarter, "Reporting quarter")}</div>${U.chartBox(p + "lk-a", 220, "Defects found in production", d.quarter)}`;
+    const left = `${banner}<div class="sx-stats">${U.stat(d.counts[0], "P1 in production")}${U.stat(d.counts[1], "P2 in production")}${U.stat(d.counts[2], "P3 in production")}${d.unbanded ? U.stat(d.unbanded, "Unbanded priority") : ""}${U.stat(d.quarter, "Reporting quarter")}</div>${U.chartBox(p + "lk-a", 220, "Defects found in production", d.quarter)}`;
     return {
       left,
       draw(root) {

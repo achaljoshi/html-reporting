@@ -228,3 +228,17 @@ test('rows whose Notes start with EXAMPLE are ignored', () => {
   edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => { c.append({ 'Defect ID': 'EX-1', Summary: 'example', Priority: 'P1', 'Raised Date': '2026-09-01', Status: 'Open', Notes: 'EXAMPLE row — delete me' }); });
   assert.equal(K.parse(wb).defects.length, n);
 });
+
+test('quality: production defects with unrecognised priorities are reported as unbanded, naming the values', () => {
+  const wb = base();
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.append({ 'Defect ID': 'UNB-1', Summary: 'x', Priority: '', Severity: '1', 'Raised Date': '2026-09-01', Status: 'Open', 'Found In': 'Production' });
+    c.append({ 'Defect ID': 'UNB-2', Summary: 'x', Priority: 'Sev1', Severity: '1', 'Raised Date': '2026-09-01', Status: 'Open', 'Found In': 'Production' });
+    c.append({ 'Defect ID': 'OK-1', Summary: 'x', Priority: 'P1', Severity: '1', 'Raised Date': '2026-09-01', Status: 'Open', 'Found In': 'Production' });
+    c.append({ 'Defect ID': 'TST-1', Summary: 'x', Priority: 'Sev1', Severity: '1', 'Raised Date': '2026-09-01', Status: 'Open', 'Found In': 'SIT' });
+  });
+  const w = msgs(K.parse(wb), 'Defect_Log').filter((m) => /unbanded/.test(m));
+  assert.equal(w.length, 2, 'only the two production defects with unreadable priorities warn');
+  assert.ok(w.some((m) => /UNB-1/.test(m) && /blank/.test(m)), 'the blank priority is named');
+  assert.ok(w.some((m) => /UNB-2/.test(m) && /"Sev1"/.test(m)), 'the free-text priority is named');
+});
