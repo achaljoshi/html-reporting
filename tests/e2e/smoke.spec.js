@@ -531,6 +531,73 @@ test('theme: the dark / light toggle flips the whole app, persists across reload
   expect(errors).toEqual([]);
 });
 
+test('theme: contrast sampling covers POAP, the Test Management health map, RAG letters, table headers and small text in both themes', async ({ page }) => {
+  test.setTimeout(240 * 1000);
+  const errors = await openApp(page);
+  // Same WCAG sampler as the theme test above, extended: every match of a selector is sampled and the
+  // worst (lowest) ratio wins; a CSS gradient behind the text is sampled stop by stop.
+  const sampleAll = (sel) => page.evaluate((s) => {
+    const parse = (str) => { const m = String(str).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(',').map((x) => parseFloat(x)); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+    const over = (fg, bg) => ({ r: fg.a * fg.r + (1 - fg.a) * bg.r, g: fg.a * fg.g + (1 - fg.a) * bg.g, b: fg.a * fg.b + (1 - fg.a) * bg.b, a: 1 });
+    const effBg = (el) => { let bg = parse(getComputedStyle(document.body).backgroundColor) || { r: 255, g: 255, b: 255, a: 1 }; const chain = []; for (let n = el; n; n = n.parentElement) chain.unshift(n); for (const n of chain) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) bg = over(c, bg); } return bg; };
+    const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const vs = (fg, bg) => { const l1 = lum(fg), l2 = lum(bg); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const ratio = (el) => {
+      const cs = getComputedStyle(el), fg = parse(cs.color); if (!fg) return null;
+      const stops = (cs.backgroundImage.match(/rgba?\([^)]+\)/g) || []).map(parse).filter((c) => c && c.a > 0);
+      if (stops.length) return Math.min(...stops.map((c) => vs(fg, c)));
+      // an ancestor's gradient (e.g. the navy scorecard hero) is the real backdrop for text inside it
+      for (let n = el.parentElement; n; n = n.parentElement) {
+        const g = (getComputedStyle(n).backgroundImage.match(/rgba?\([^)]+\)/g) || []).map(parse).filter((c) => c && c.a > 0);
+        if (g.length) return Math.min(...g.map((c) => vs(fg, c)));
+      }
+      return vs(fg, effBg(el));
+    };
+    const out = [];
+    document.querySelectorAll(s).forEach((el) => { const r = ratio(el); if (r != null) out.push(r); });
+    return out;
+  }, sel);
+  const collect = async () => {
+    const out = {};
+    const grab = async (name, sel) => { const r = await sampleAll(sel); if (r.length) out[name] = Math.min(...r); };
+    await go(page, 'programme', 'Programme Overview');
+    await grab('RAG letters (programme heat map)', '#view-programme .sx-cellrag');
+    await grab('primary button', '#pg-pptx');
+    await go(page, 'monthly', 'Monthly Council');
+    await grab('section eyebrow', '#view-monthly .sx-eyebrow');
+    await grab('rail heading', '#view-monthly .sx-rail h6');
+    await grab('rail counter', '#view-monthly .sx-rail .sx-n');
+    await page.locator('#view-monthly .sx-rail button', { hasText: 'Test Milestone Delivery' }).first().click();
+    await page.locator('#view-monthly table.data-table thead th').first().waitFor();
+    await grab('data-table header', '#view-monthly table.data-table thead th');
+    await grab('RAG badge', '#view-monthly .sx-rag-badge .big');
+    await page.evaluate(() => ATS.setPortfolio('Self Assessment'));
+    await go(page, 'poap', 'POAP — Plan on a Page');
+    await grab('POAP programme title', '.poap-prog');
+    await grab('POAP KPI numbers', '.poap-kpi b');
+    await grab('POAP KPI labels', '.poap-kpi > span');
+    await page.locator('.poap-kpi.k-done').click();
+    await grab('POAP selected KPI number', '.poap-kpi.on b');
+    await grab('POAP selected KPI label', '.poap-kpi.on > span');
+    await go(page, 'tests', 'Test Management');
+    await page.locator('.tm-tile2').first().waitFor();
+    await grab('health-map tile names', '.tm-tile2 b');
+    await grab('health-map tile stats', '.tm-tile2 span');
+    return out;
+  };
+  const required = ['RAG letters (programme heat map)', 'POAP programme title', 'POAP KPI numbers', 'health-map tile names', 'health-map tile stats'];
+  const expectAll = (samples, label) => {
+    for (const k of required) expect(samples[k], label + ': ' + k + ' must be sampled').toBeGreaterThanOrEqual(4.5);
+    for (const [name, r] of Object.entries(samples)) expect(r, label + ': ' + name + ' contrast').toBeGreaterThanOrEqual(4.5);
+  };
+  expect(await page.evaluate(() => ATS.theme.effective())).toBe('light');
+  expectAll(await collect(), 'light');
+  await page.locator('#btn-theme').click();
+  expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
+  expectAll(await collect(), 'dark');
+  expect(errors).toEqual([]);
+});
+
 test('dev server refuses dotfiles but still serves the app', async ({ request }) => {
   expect((await request.get('/.git/config')).status()).toBe(404);
   expect((await request.get('/assets/.hidden')).status()).toBe(404);
