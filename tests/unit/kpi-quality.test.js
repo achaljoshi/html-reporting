@@ -241,4 +241,5 @@ test('quality: production defects with unrecognised priorities are reported as u
   assert.equal(w.length, 2, 'only the two production defects with unreadable priorities warn');
   assert.ok(w.some((m) => /UNB-1/.test(m) && /blank/.test(m)), 'the blank priority is named');
   assert.ok(w.some((m) => /UNB-2/.test(m) && /"Sev1"/.test(m)), 'the free-text priority is named');
+  assert.ok(w.every((m) => /for the quarter it was raised in \(which cannot show Green while it is unbanded\)/.test(m)), 'the Green claim is scoped to the quarter the defect was raised in');
 });

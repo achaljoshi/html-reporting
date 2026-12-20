@@ -322,6 +322,31 @@ test('leakage: production defects with unrecognised priorities are unbanded, cou
   assert.match(lk.concern.join(' '), /unbanded/);
 });
 
+test('leakage: unbanded concern text does not claim "held at Amber" when banded leakage is already Red', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ 'Defect ID': 'BND-1', Summary: 'Banded P1 production defect', Priority: 'P1', Severity: '1', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Production' });
+    c.append({ 'Defect ID': 'UNB-1', Summary: 'Unbanded production defect', Priority: 'Sev1', Severity: '1', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Production' });
+  });
+  const lk = K.computeAll(K.parse(wb), K.monthPeriod('2026-09'), { today: TODAY }).byKey.leakage;
+  assert.equal(lk.detail.unbanded, 1);
+  assert.equal(lk.rag, 'Red', 'a banded P1 makes leakage Red regardless of the unbanded defect');
+  assert.doesNotMatch(lk.concern.join(' '), /held at Amber/, 'concern text must not claim Amber when leakage is Red');
+  assert.match(lk.concern.join(' '), /cannot be Green until/);
+});
+
+test('leakage: an unbanded defect from an earlier quarter does not hold the current quarter off Green', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ 'Defect ID': 'UNB-OLD', Summary: 'Unbanded production defect from an earlier quarter', Priority: 'Sev1', Severity: '1', 'Raised Date': '2026-02-10', Status: 'Open', 'Found In': 'Production' });
+  });
+  const lk = K.computeAll(K.parse(wb), K.monthPeriod('2026-09'), { today: TODAY }).byKey.leakage;
+  assert.equal(lk.detail.unbanded, 0, 'leakage only counts the reporting quarter');
+  assert.equal(lk.rag, 'Green');
+});
+
 test('leakage: recognised priorities keep their existing banding (a production P1 is Red, none unbanded)', () => {
   const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
   edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
