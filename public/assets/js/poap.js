@@ -890,7 +890,7 @@
     RM.btnExp.addEventListener("click", function () { rmSetAll(false); });
     RM.btnCol = h("button", { type: "button", class: "btn btn-outline btn-sm", title: "Collapse all topic lanes", html: ICON.collapse + "Collapse" });
     RM.btnCol.addEventListener("click", function () { rmSetAll(true); });
-    RM.btnPrint = h("button", { type: "button", class: "btn btn-outline btn-sm poap-noprint", title: "Save the roadmap as a PDF", html: ICON.pdf + "Export PDF" });
+    RM.btnPrint = h("button", { type: "button", class: "btn btn-outline btn-sm poap-noprint", "data-export-pdf": "", title: "Save the roadmap as a PDF", html: ICON.pdf + "Export PDF" });
     RM.btnPrint.addEventListener("click", function () { if (window.ATS && ATS.exportPdf) ATS.exportPdf(); });
     RM.count = h("div", { class: "poap-rm-count" });
     var grpA = h("div", { class: "poap-tb-grp" }, [RM.zoomSeg, RM.btnFit, RM.btnToday]);
@@ -1782,7 +1782,7 @@
     PO.densSeg = segmented([{ key: "comfortable", label: "Comfortable", title: "One row per topic" }, { key: "compact", label: "Compact", title: "Tighter rows" }, { key: "summary", label: "Pillars", title: "One-screen summary: one row per pillar" }], S.dens, function (k) { S.dens = k; S.views.poap.render(); }, "Row density");
     var grpA = h("div", { class: "poap-tb-grp" }, [PO.densSeg]);
     PO.count = h("div", { class: "poap-rm-count" });
-    var pr = h("button", { type: "button", class: "btn btn-outline btn-sm poap-noprint", title: "Save the one-page poster as a PDF", html: ICON.pdf + "Export PDF" });
+    var pr = h("button", { type: "button", class: "btn btn-outline btn-sm poap-noprint", "data-export-pdf": "", title: "Save the one-page poster as a PDF", html: ICON.pdf + "Export PDF" });
     pr.addEventListener("click", function () { if (window.ATS && ATS.exportPdf) ATS.exportPdf(); });
     tb.appendChild(grpA); tb.appendChild(h("div", { class: "poap-tb-grp" }, [pr])); tb.appendChild(PO.count);
     el.appendChild(tb);

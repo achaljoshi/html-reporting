@@ -64,6 +64,15 @@
   }
   const stamp = () => "Generated " + new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + (ATS.isSample() ? " · SAMPLE DATA" : "");
 
+  // Re-entrancy / navigation lock (#29): a PDF renders into the LIVE stage over several
+  // seconds, so while one runs the view must not be navigated, re-rendered or exported
+  // again — html2canvas captures whatever happens to be on the stage at that moment.
+  let exporting = false;
+  ATS.pdfExporting = () => exporting;
+  function setExportButtons(disabled) {
+    document.querySelectorAll("#btn-pdf, [data-export-pdf]").forEach((b) => { b.disabled = disabled; });
+  }
+
   async function sectionPdf(sec, kind, view) {
     const doc = newDoc();
     const env0 = sec._env;
@@ -105,8 +114,7 @@
     return fileBase + ".pdf";
   }
 
-  ATS.exportPdf = async function () {
-    if (!window.html2canvas) { ATS.toast("Image library missing — cannot build PDF", "err"); return; }
+  async function runExport() {
     const view = ATS.shell.currentView();
     try {
       ATS.toast("Building PDF…");
@@ -128,5 +136,14 @@
       }
       ATS.toast("Saved " + saved, "ok");
     } catch (e) { console.error(e); ATS.toast("PDF export failed: " + ((e && e.message) || "unexpected error — see the browser console"), "err"); }
+  }
+
+  ATS.exportPdf = async function () {
+    if (exporting) { ATS.toast("PDF export already in progress…"); return; }
+    if (!window.html2canvas) { ATS.toast("Image library missing — cannot build PDF", "err"); return; }
+    exporting = true;
+    setExportButtons(true);
+    try { await runExport(); }
+    finally { exporting = false; setExportButtons(false); }
   };
 })();

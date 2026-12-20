@@ -213,7 +213,7 @@
       ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => setKeys(b.dataset.q === "all" ? list : b.dataset.q === "latest" ? list.slice(-1) : list.slice(-(b.dataset.q === "last3" ? 3 : 4)))));
       if (!sec._outside) { sec._outside = true; document.addEventListener("click", () => { if (state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; const b = root.querySelector(".ms-btn"); if (b) b.setAttribute("aria-expanded", "false"); } } }); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; } } }); }
       // previous / next move the whole selection one step (a single pick moves by one)
-      const shift = (dir) => { const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); } };
+      const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); } };
       root.querySelector("#" + env.prefix + "prev").onclick = () => shift(-1);
       root.querySelector("#" + env.prefix + "next").onclick = () => shift(1);
       root.querySelector("#" + env.prefix + "pptx").onclick = () => (ATS.exportPptx ? ATS.exportPptx(cfg.kind, env, pages) : ATS.toast("PowerPoint export not available", "err"));
@@ -237,6 +237,8 @@
     };
 
     sec.step = function (dir) {
+      // #29: keyboard page-stepping is user navigation — refused while a PDF export runs
+      if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
       const env = sec._env; if (!env) return;
       const i = env.pages.findIndex((p) => p.id === state.page), j = i + dir;
       if (j >= 0 && j < env.pages.length) sec.go(env.pages[j].id);

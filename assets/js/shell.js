@@ -22,6 +22,8 @@
   shell.currentView = () => current;
 
   shell.go = function (id) {
+    // #29: user navigation is refused while a PDF export renders into the live stage
+    if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
     if (!SECTIONS[id]) id = "programme";
     current = id;
     try { sessionStorage.setItem("ats_last_view", id); } catch (e) {}
@@ -117,7 +119,11 @@
     const themeLabel = () => { const l = $("#theme-label"), b = $("#btn-theme"); if (!l || !b) return; const dark = ATS.theme.effective() === "dark"; l.textContent = dark ? "Light mode" : "Dark mode"; b.title = dark ? "Switch to light" : "Switch to dark"; b.classList.toggle("is-dark", dark); };
     const tb = $("#btn-theme"); if (tb) tb.onclick = () => ATS.theme.toggle();
     ATS.on("theme", themeLabel); themeLabel();
-    $("#portfolio-select").onchange = (e) => ATS.setPortfolio(e.target.value);
+    $("#portfolio-select").onchange = (e) => {
+      // #29: switching portfolio re-renders the section mid-export — refuse and restore the picker
+      if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); e.target.value = ATS.store.current; return; }
+      ATS.setPortfolio(e.target.value);
+    };
     $("#btn-present").onclick = () => { document.body.classList.add("present-mode"); $("#btn-present").style.display = "none"; $("#btn-pdf").style.display = "none"; $("#btn-present-exit").style.display = "inline-flex"; };
     $("#btn-present-exit").onclick = () => { document.body.classList.remove("present-mode"); $("#btn-present").style.display = ""; $("#btn-pdf").style.display = ""; $("#btn-present-exit").style.display = "none"; };
     $("#btn-pdf").onclick = () => (ATS.exportPdf ? ATS.exportPdf() : ATS.toast("PDF export not available", "err"));

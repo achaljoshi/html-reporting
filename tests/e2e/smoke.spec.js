@@ -99,6 +99,53 @@ test('Export PDF (Monthly Council) produces a PDF download', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test('PDF export locks navigation, period stepping and re-entry until it finishes (#29)', async ({ page }) => {
+  test.setTimeout(180 * 1000);
+  const errors = await openApp(page);
+  await go(page, 'monthly', 'Monthly Council');
+  const downloads = [];
+  page.on('download', (d) => downloads.push(d));
+  const periodHead = page.locator('#view-monthly .sx-head h2');
+  const periodBefore = await periodHead.innerText();
+
+  // start the export (do not await the download yet — the pack takes a while to render).
+  // The blocked attempts below use DOM clicks on purpose: the export loop re-renders the
+  // section for every page, so a real mouse click cannot land mid-export (Playwright waits
+  // for a stable element until the export is over). A DOM click fires the same onclick
+  // handler a user's click would, synchronously, while the export is still running —
+  // which is asserted immediately before each attempt.
+  await page.locator('#btn-pdf').click();
+  await expect(page.locator('#btn-pdf')).toBeDisabled({ timeout: 10 * 1000 });
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+
+  // user navigation is refused while the export runs: the view must not change
+  await page.evaluate(() => document.querySelector('.nav-item[data-view="weekly"]').click());
+  expect(await page.evaluate(() => ATS.shell.currentView())).toBe('monthly');
+  await expect(page.locator('#view-title')).toHaveText('Monthly Council');
+
+  // period stepping is refused too (shift re-renders synchronously, so an immediate read is exact)
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  await page.evaluate(() => document.querySelector('#view-monthly .sx-controls button[title="Previous"]').click());
+  expect(await periodHead.innerText()).toBe(periodBefore);
+
+  // a second export attempt (double-click path) is refused by the busy flag
+  await page.evaluate(() => ATS.exportPdf());
+
+  // exactly one download arrives, and it is a real PDF
+  await expect.poll(() => downloads.length, { timeout: 120 * 1000 }).toBe(1);
+  const theDownload = downloads[0];
+  expect(theDownload.suggestedFilename()).toMatch(/^Monthly_Council_.*\.pdf$/);
+  const file = await theDownload.path();
+  expect(fs.readFileSync(file).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+  // after the export: flag cleared, button restored, still on the same view and period
+  await expect(page.locator('#btn-pdf')).toBeEnabled({ timeout: 10 * 1000 });
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(false);
+  await expect(page.locator('#view-title')).toHaveText('Monthly Council');
+  await expect(periodHead).toHaveText(periodBefore);
+  expect(errors).toEqual([]);
+});
+
 // minimal zip reader: names of all entries from the central directory (no dependency needed)
 function zipEntries(buf) {
   let eocd = -1;
