@@ -124,6 +124,9 @@
     const per = periods(ps);
     let list = per[st.mode];
     if (!list.length) { st.mode = st.mode === "month" ? "week" : "month"; list = per[st.mode]; }
+    // portfolios loaded but none has any weekly rows yet (e.g. every Weekly_Snapshot row is an EXAMPLE):
+    // there is no period to compute, so show the load prompt like the council pages do instead of throwing
+    if (!list.length) { root.innerHTML = ATS.emptyCard("Programme Overview"); ATS.wireEmptyCard(root); return; }
     if (!st.key || !list.includes(st.key)) {
       st.key = K.defaultKey(list, st.mode, ps.map((p) => p.kpi.snapshots));
     }

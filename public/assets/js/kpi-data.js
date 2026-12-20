@@ -476,8 +476,11 @@
     const inProd = data.config.goLive && data.config.goLive <= p.end;
     const prod = data.defects.filter((d) => d.foundIn === "Production" && d.raised >= q.start && d.raised <= qEnd && d.status !== "Rejected");
     const c = K.PRIORITIES.map((pri) => ofP(prod, pri).length);
+    // a production defect whose Priority could not be read as P1/P2/P3 (blank or free text) falls in no band:
+    // it still counts towards the total, is reported as unbanded, and leakage cannot be Green while any exist
+    const unbanded = prod.filter((d) => !K.PRIORITIES.includes(d.priority));
     const r = base("leakage", p);
-    r.detail = { quarter: q.label, counts: c, inProd: !!inProd, list: prod };
+    r.detail = { quarter: q.label, counts: c, unbanded: unbanded.length, unbandedList: unbanded, inProd: !!inProd, list: prod };
     if (!inProd && !prod.length) {
       r.autoRag = r.rag = "Green"; r.notInProd = true;
       r.position = "Not in Production";
@@ -487,11 +490,17 @@
       return r;
     }
     const [p1, p2, p3] = c;
-    r.autoRag = r.rag = p1 >= 1 || p2 >= 5 || p3 >= 6 ? "Red" : (p2 >= 1 && p2 <= 4) || (p3 >= 1 && p3 <= 5) ? "Amber" : "Green";
+    const banded = p1 >= 1 || p2 >= 5 || p3 >= 6 ? "Red" : (p2 >= 1 && p2 <= 4) || (p3 >= 1 && p3 <= 5) ? "Amber" : "Green";
+    r.autoRag = r.rag = unbanded.length && banded === "Green" ? "Amber" : banded;
     r.position = `${prod.length} in production (${q.label})`;
     r.metric = { value: prod.length, text: String(prod.length), label: "Production defects", better: "down", fmt: "int" };
-    r.highlights.push(`${plural(prod.length, "defect")} found in production in ${q.label}: P1 ${p1}, P2 ${p2}, P3 ${p3}.`);
-    if (r.rag !== "Green") r.concern.push(`Leakage thresholds breached (Red: P1 ≥ 1, P2 ≥ 5 or P3 ≥ 6; Amber: any P2/P3).`);
+    r.highlights.push(`${plural(prod.length, "defect")} found in production in ${q.label}: P1 ${p1}, P2 ${p2}, P3 ${p3}${unbanded.length ? `, plus ${plural(unbanded.length, "defect")} with an unreadable priority` : ""}.`);
+    if (unbanded.length) {
+      const vals = Array.from(new Set(unbanded.map((d) => (d.priority ? `"${d.priority}"` : "(blank)")))).join(", ");
+      const ragNote = banded === "Green" ? "leakage is held at Amber" : "leakage cannot be Green";
+      r.concern.push(`${plural(unbanded.length, "production defect")} ${unbanded.length === 1 ? "is" : "are"} unbanded: Priority ${vals} cannot be read as P1/P2/P3, so ${ragNote} until the ${unbanded.length === 1 ? "priority is" : "priorities are"} corrected.`);
+    }
+    if (banded !== "Green") r.concern.push(`Leakage thresholds breached (Red: P1 ≥ 1, P2 ≥ 5 or P3 ≥ 6; Amber: any P2/P3).`);
     r.exec = `${prod.length} production defect(s) in ${q.label} → ${r.rag}.`;
     return r;
   }
@@ -855,6 +864,7 @@
     today = today || D.todayIso();
     const w = (data.warnings || []).slice();
     data.defects.forEach((d) => {
+      if (d.foundIn === "Production" && d.status !== "Rejected" && !K.PRIORITIES.includes(d.priority)) w.push({ sheet: "Defect_Log", msg: `${d.id}: Priority ${d.priority ? `"${d.priority}"` : "is blank"} — not a recognised P1/P2/P3 value, so this production defect is unbanded in Production Defect Leakage for the quarter it was raised in (which cannot show Green while it is unbanded).` });
       if ((d.status === "Closed" || d.status === "Resolved") && !d.resolved) w.push({ sheet: "Defect_Log", msg: `${d.id} is ${d.status} but has no Resolved Date — aging cannot be measured.` });
       if (d.resolved && d.resolved < d.raised) w.push({ sheet: "Defect_Log", msg: `${d.id}: Resolved Date is before Raised Date.` });
       if (d.resolved && (d.status === "Open" || d.status === "Re-Open" || d.status === "In Progress")) w.push({ sheet: "Defect_Log", msg: `${d.id} has a Resolved Date but status is ${d.status}.` });
