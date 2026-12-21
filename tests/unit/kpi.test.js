@@ -358,3 +358,80 @@ test('leakage: recognised priorities keep their existing banding (a production P
   assert.equal(lk.detail.unbanded, 0);
   assert.equal(lk.rag, 'Red');
 });
+
+// ---- #31 part 1 (PR D1): status synonyms + Found In dominance -----------------------------
+
+test('#31 D1: Cancelled / Duplicate / Won\'t Fix defect statuses normalise to "Cancelled" and drop out of open counts', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    [['CX-1', 'Cancelled'], ['CX-2', 'Duplicate'], ['CX-3', "Won't Fix"], ['CX-4', 'Wontfix'], ['CX-5', 'Cancelled - duplicate of CX-2']].forEach(([id, st]) =>
+      c.append({ 'Defect ID': id, Summary: 'Excluded-status defect', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: st, 'Found In': 'SIT', 'Test Type': 'SIT' }));
+    c.append({ 'Defect ID': 'OP-1', Summary: 'Genuinely open defect', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'SIT', 'Test Type': 'SIT' });
+  });
+  const data = K.parse(wb);
+  assert.equal(data.defects.length, 6);
+  data.defects.filter((d) => d.id.startsWith('CX')).forEach((d) => assert.equal(d.status, 'Cancelled', d.id + ' normalises to the canonical Cancelled label'));
+  assert.equal(typeof K.isExcluded, 'function', 'K.isExcluded helper exists');
+  data.defects.forEach((d) => assert.equal(K.isExcluded(d), d.id.startsWith('CX'), d.id + ' isExcluded'));
+  assert.equal(K.isExcluded({ status: 'Rejected' }), true, 'Rejected stays excluded');
+  assert.equal(K.isExcluded({ status: 'Open' }), false);
+  const res = K.computeAll(data, K.monthPeriod('2026-09'), { today: TODAY });
+  assert.equal(res.byKey.dde.detail.cumulTotal, 1, 'DDE cumulative counts only the genuinely open defect');
+  assert.deepEqual(res.byKey.aging.detail.open.map((x) => x.d.id), ['OP-1'], 'aging open list excludes Cancelled defects');
+});
+
+test('#31 D1: a Cancelled production P1 no longer drives Leakage Red', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ 'Defect ID': 'CX-P1', Summary: 'Cancelled production P1', Priority: 'P1', Severity: '1', 'Raised Date': '2026-08-10', Status: 'Cancelled', 'Found In': 'Production' });
+  });
+  const lk = K.computeAll(K.parse(wb), K.monthPeriod('2026-09'), { today: TODAY }).byKey.leakage;
+  assert.equal(lk.detail.list.length, 0, 'a cancelled production defect is not in the leakage list');
+  assert.deepEqual(lk.detail.counts, [0, 0, 0]);
+  assert.equal(lk.rag, 'Green', 'leakage is Green once the only production P1 is cancelled');
+});
+
+test('#31 D1: a Cancelled TSR is treated like a Withdrawn one (not live)', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ 'TSR Ref': 'TSR-CX', Description: 'Cancelled TSR', 'Received Date': '2026-09-01', Status: 'Cancelled' });
+    c.append({ 'TSR Ref': 'TSR-OP', Description: 'Open TSR', 'Received Date': '2026-09-01', Status: 'Open' });
+  });
+  const data = K.parse(wb);
+  assert.equal(data.tsrs.find((t) => t.ref === 'TSR-CX').status, 'Withdrawn', 'Cancelled normalises to Withdrawn');
+  const tsr = K.computeAll(data, K.monthPeriod('2026-09'), { today: TODAY }).byKey.tsr;
+  assert.deepEqual(tsr.detail.items.map((x) => x.t.ref), ['TSR-OP'], 'only the open TSR is live');
+});
+
+test('#31 D1: Resigned resourcing counts as Left and Inactive is not part of the active roster', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Resourcing', 'Role', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ Role: 'Tester', Name: 'Resigned Person', Organisation: 'Org', Allocation: '100%', Status: 'Resigned' });
+    c.append({ Role: 'Tester', Name: 'Inactive Person', Organisation: 'Org', Allocation: '100%', Status: 'Inactive' });
+    c.append({ Role: 'Tester', Name: 'Active Person', Organisation: 'Org', Allocation: '100%', Status: 'Active' });
+  });
+  const data = K.parse(wb);
+  assert.equal(data.resourcing.find((x) => x.name === 'Resigned Person').status, 'Left', 'Resigned normalises to Left');
+  assert.equal(data.resourcing.find((x) => x.name === 'Inactive Person').status, 'Inactive', 'Inactive keeps its own label');
+  const res = K.computeAll(data, K.monthPeriod('2026-09'), { today: TODAY }).byKey.resource;
+  assert.deepEqual(res.detail.roster.map((x) => x.name), ['Active Person'], 'roster contains only the active person');
+});
+
+test('#31 D1: Found In dominates Test Type, and "Non-production" classifies as Testing', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.dataRows().forEach((x) => aoa[x.i].fill(''));
+    c.append({ 'Defect ID': 'FI-1', Summary: 'x', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Production', 'Test Type': 'SIT' });
+    c.append({ 'Defect ID': 'FI-2', Summary: 'x', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'SIT', 'Test Type': 'Production Support' });
+    c.append({ 'Defect ID': 'FI-3', Summary: 'x', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Non-production', 'Test Type': '' });
+    c.append({ 'Defect ID': 'FI-4', Summary: 'x', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': '', 'Test Type': 'Production' });
+    c.append({ 'Defect ID': 'FI-5', Summary: 'x', Priority: 'P2', Severity: '2', 'Raised Date': '2026-08-10', Status: 'Open', 'Found In': 'Pre-Production', 'Test Type': 'Production' });
+  });
+  const byId = Object.fromEntries(K.parse(wb).defects.map((d) => [d.id, d.foundIn]));
+  assert.deepEqual(byId, { 'FI-1': 'Production', 'FI-2': 'Testing', 'FI-3': 'Testing', 'FI-4': 'Production', 'FI-5': 'Testing' },
+    'Production Found In stays Production; Testing Found In wins over a Production Test Type; blank Found In falls back to Test Type');
+});
