@@ -230,14 +230,27 @@
         hold: N.num(X.field(r, "holddays")) || 0, status: normTsrStatus(X.field(r, "status")), value: N.num(X.field(r, "value")),
       }))
       .filter((t) => t.ref && t.received);
+    // Sheet presence is recorded on the parsed data: downstream, "no TSR_Log sheet" must not
+    // look the same as "sheet present, no TSRs" (the first is Grey, the second Green).
+    const hasTsrSheet = wb.SheetNames.includes("TSR_Log");
+    if (!hasTsrSheet) warnings.push({ sheet: "TSR_Log", msg: "This workbook has no TSR_Log sheet — the TSR scorecard shows \"No TSR sheet\" (Grey) rather than assuming there were no TSRs." });
 
     // ---- Milestones
+    // Forecast/Completed dates that are typed but unreadable vanish silently downstream
+    // (D.toIso returns null for blank and invalid alike), so they are reported here at parse time.
     const milestones = X.table(wb, "Milestones", ["Milestone", "Due Date", "Completed Date", "Critical?"])
-      .map((r) => ({
-        row: r._row, name: N.str(X.field(r, "milestone")), topic: N.str(X.field(r, "topic")), due: D.toIso(X.field(r, "duedate")),
-        forecast: D.toIso(X.field(r, "forecastdate")), completed: D.toIso(X.field(r, "completeddate")),
-        owner: N.str(X.field(r, "owner")), critical: yes(X.field(r, "critical")),
-      }))
+      .map((r) => {
+        const name = N.str(X.field(r, "milestone"));
+        [["forecastdate", "Forecast Date"], ["completeddate", "Completed Date"]].forEach(([k, label]) => {
+          const raw = X.field(r, k);
+          if (raw != null && String(raw).trim() !== "" && !D.toIso(raw)) warnings.push({ sheet: "Milestones", msg: `Row ${r._row}: ${label} "${String(raw).trim().slice(0, 20)}" is not a valid date — it is ignored for milestone "${name.slice(0, 40)}".` });
+        });
+        return {
+          row: r._row, name, topic: N.str(X.field(r, "topic")), due: D.toIso(X.field(r, "duedate")),
+          forecast: D.toIso(X.field(r, "forecastdate")), completed: D.toIso(X.field(r, "completeddate")),
+          owner: N.str(X.field(r, "owner")), critical: yes(X.field(r, "critical")),
+        };
+      })
       .filter((m) => m.name && m.due);
 
     // ---- Readiness
@@ -289,14 +302,16 @@
         action: N.str(X.field(r, "improvementaction")), owner: N.str(X.field(r, "owner")), status: N.str(X.field(r, "status")),
       }))
       .filter((r) => r.lesson);
-    const holidays = [];
+    const holidays = [], holSeen = new Set();
     const hws = wb.Sheets["Bank_Holidays"];
-    if (hws) X.aoa(hws).forEach((row) => { const iso = D.toIso(row[0]); if (iso && /^20\d\d-/.test(iso)) holidays.push(iso); });
+    // Dates may sit in column A or column B (the other column holds the holiday name); the
+    // ^20\d\d- guard keeps a name cell from ever being read as a date, and each date counts once.
+    if (hws) X.aoa(hws).forEach((row) => { [row[0], row[1]].forEach((cell) => { const iso = D.toIso(cell); if (iso && /^20\d\d-/.test(iso) && !holSeen.has(iso)) { holSeen.add(iso); holidays.push(iso); } }); });
     if (!holidays.length) warnings.push({ sheet: "Bank_Holidays", msg: "No bank holidays were read (sheet missing or empty) — working-day calculations (defect aging, TSR SLA) treat every weekday as a working day." });
 
     return {
       kind: "kpi", config: { portfolio: cfg.portfolio, programme: cfg.programme, programName: cfg.programName, project: cfg.project, tsrRef: cfg.tsrRef, ptm: cfg.ptm, tm: cfg.tm, startDate: cfg.startDate, endDate: cfg.endDate, budget: cfg.budget, goLive: cfg.goLive, mode: cfg.mode },
-      th: cfg.th, warnings, snapshots, topicProgress, defects, tsrs, milestones, readiness, commentary, updates, resourcing, demand, lessons, holidays,
+      th: cfg.th, warnings, sheets: { tsr: hasTsrSheet }, snapshots, topicProgress, defects, tsrs, milestones, readiness, commentary, updates, resourcing, demand, lessons, holidays,
     };
   };
 
@@ -618,6 +633,12 @@
       return { t, open, wd, over: wd > th.tsrSla };
     });
     const r = base("tsr", p);
+    if (data.sheets && data.sheets.tsr === false) {
+      r.autoRag = r.rag = "Grey"; r.position = "No TSR sheet"; r.empty = true;
+      r.detail = { items: [], recvIn: 0, sla: th.tsrSla };
+      r.highlights.push("This workbook has no TSR_Log sheet, so TSR performance cannot be reported."); r.exec = "No TSR data — the workbook has no TSR_Log sheet.";
+      return r;
+    }
     const recvIn = data.tsrs.filter((t) => t.received >= p.start && t.received <= asOf).length;
     if (!items.length) {
       r.autoRag = r.rag = "Green"; r.position = "No TSRs in period";
@@ -897,6 +918,37 @@
     const last = data.snapshots[data.snapshots.length - 1]; // staleness is judged against the real clock
     if (last) { const age = D.diff(last.weekEnding, D.todayIso()); if (age > 9) w.push({ sheet: "Weekly_Snapshot", msg: `Latest weekly snapshot is ${age} days old (W/E ${last.weekEnding}) — add this week's row.` }); }
     data.milestones.forEach((m) => { if (m.completed && m.completed < D.add(m.due, -365)) w.push({ sheet: "Milestones", msg: `${m.name}: completed date looks wrong.` }); });
+    // Duplicated IDs: every parsed row counts, so a repeated Defect ID / TSR Ref silently
+    // double-counts until the sheet is fixed. One warning per duplicated ID, naming the rows.
+    const dupIds = (rows, keyOf, sheet, label) => {
+      const groups = new Map();
+      rows.forEach((r) => { const k = keyOf(r); if (!k) return; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r.row); });
+      groups.forEach((rowsN, k) => { if (rowsN.length > 1) w.push({ sheet, msg: `${label} "${k}" appears ${rowsN.length} times (rows ${rowsN.join(", ")}) — all rows are counted, so it is counted more than once; delete the duplicate.` }); });
+    };
+    dupIds(data.defects, (d) => d.id, "Defect_Log", "Defect ID");
+    dupIds(data.tsrs, (t) => t.ref, "TSR_Log", "TSR Ref");
+    // Duplicate topic-week rows: the consumer keeps only the later row per (week, topic).
+    const twGroups = new Map();
+    data.topicProgress.forEach((r) => { const k = r.weekEnding + "|" + r.topic; if (!twGroups.has(k)) twGroups.set(k, []); twGroups.get(k).push(r); });
+    twGroups.forEach((rowsN) => { if (rowsN.length > 1) w.push({ sheet: "Topic_Progress", msg: `Topic "${rowsN[0].topic}" has ${rowsN.length} rows for W/E ${rowsN[0].weekEnding} (rows ${rowsN.map((r) => r.row).join(", ")}) — only the later row is counted; delete the duplicate.` }); });
+    // Statuses the normalisers did not recognise pass through as typed and count as open /
+    // live / active without anyone noticing. One warning per distinct value per sheet.
+    const KNOWN_STATUS = {
+      Defect_Log: ["Rejected", "Cancelled", "Closed", "Resolved", "Re-Open", "In Progress", "Deferred", "Open"],
+      TSR_Log: ["Open", "Withdrawn", "Returned", "Closed", "In Progress"],
+      Resourcing: ["Active", "Left", "Inactive", "Planned"],
+    };
+    const unknownStatus = (rows, sheet, label, consequence) => {
+      const counts = new Map();
+      rows.forEach((r) => { if (!KNOWN_STATUS[sheet].includes(r.status)) counts.set(r.status, (counts.get(r.status) || 0) + 1); });
+      counts.forEach((n, s) => {
+        if (s === "") w.push({ sheet, msg: `Status is blank on ${plural(n, label)} — ${n === 1 ? "it counts" : "they count"} as ${consequence}.` });
+        else w.push({ sheet, msg: `Status "${s}" is not a recognised ${label} status (${plural(n, "row")}) — ${n === 1 ? "it counts" : "they count"} as ${consequence}.` });
+      });
+    };
+    unknownStatus(data.defects, "Defect_Log", "defect", "open");
+    unknownStatus(data.tsrs, "TSR_Log", "TSR", "live");
+    unknownStatus(data.resourcing, "Resourcing", "resourcing", "active");
     return w;
   };
 

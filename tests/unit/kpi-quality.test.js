@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ATS, sampleWb, edit, dropSheet, lastFriday } = require('../helpers/app');
+const { ATS, XLSX, sampleWb, edit, dropSheet, lastFriday } = require('../helpers/app');
 const K = ATS.kpi, D = ATS.date;
 
 const base = () => sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
@@ -227,6 +227,113 @@ test('rows whose Notes start with EXAMPLE are ignored', () => {
   const n = K.parse(base()).defects.length;
   edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => { c.append({ 'Defect ID': 'EX-1', Summary: 'example', Priority: 'P1', 'Raised Date': '2026-09-01', Status: 'Open', Notes: 'EXAMPLE row — delete me' }); });
   assert.equal(K.parse(wb).defects.length, n);
+});
+
+test('quality: duplicate Defect IDs and TSR Refs are reported once per ID (rows still counted, not de-duplicated)', () => {
+  const wb = freshen(base());
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.append({ 'Defect ID': 'DUP-9', Summary: 'first copy', Priority: 'P2', 'Raised Date': '2026-09-01', Status: 'Open', 'Found In': 'SIT' });
+    c.append({ 'Defect ID': 'DUP-9', Summary: 'second copy', Priority: 'P2', 'Raised Date': '2026-09-02', Status: 'Open', 'Found In': 'SIT' });
+  });
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => {
+    c.append({ 'TSR Ref': 'DUP-TSR', Description: 'first', 'Received Date': '2026-09-01', Status: 'Open' });
+    c.append({ 'TSR Ref': 'DUP-TSR', Description: 'second', 'Received Date': '2026-09-03', Status: 'Open' });
+  });
+  const data = K.parse(wb);
+  assert.equal(data.defects.filter((d) => d.id === 'DUP-9').length, 2, 'both duplicate defect rows are still counted');
+  assert.equal(data.tsrs.filter((t) => t.ref === 'DUP-TSR').length, 2, 'both duplicate TSR rows are still counted');
+  const dm = msgs(data, 'Defect_Log').filter((m) => /DUP-9/.test(m));
+  assert.equal(dm.length, 1, 'one warning per duplicated defect ID');
+  assert.match(dm[0], /appears 2 times \(rows \d+, \d+\)/);
+  const tm = msgs(data, 'TSR_Log').filter((m) => /DUP-TSR/.test(m));
+  assert.equal(tm.length, 1, 'one warning per duplicated TSR Ref');
+  assert.match(tm[0], /appears 2 times \(rows \d+, \d+\)/);
+});
+
+test('quality: duplicate topic-week rows are reported and only the later row is counted', () => {
+  const wb = freshen(base());
+  edit(wb, 'Topic_Progress', 'Week Ending', (aoa, c) => {
+    c.append({ 'Week Ending': '2026-09-04', Topic: 'Dup Topic', Phase: 'Test Prep', 'TCs Planned': 10 });
+    c.append({ 'Week Ending': '2026-09-04', Topic: 'Dup Topic', Phase: 'Test Prep', 'TCs Planned': 20 });
+  });
+  const data = K.parse(wb);
+  assert.equal(data.topicProgress.filter((r) => r.topic === 'Dup Topic').length, 2, 'both rows are parsed (the warning, not the parser, flags them)');
+  const m = msgs(data, 'Topic_Progress').filter((x) => /Dup Topic/.test(x));
+  assert.equal(m.length, 1, 'one warning per duplicated topic-week');
+  assert.match(m[0], /only the later row is counted/);
+});
+
+test('quality: unrecognised statuses are reported once per distinct value per sheet, and a blank defect status warns', () => {
+  const wb = freshen(base());
+  edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {
+    c.append({ 'Defect ID': 'UNK-1', Summary: 'x', Priority: 'P2', 'Raised Date': '2026-09-01', Status: 'On Hold', 'Found In': 'SIT' });
+    c.append({ 'Defect ID': 'UNK-2', Summary: 'x', Priority: 'P2', 'Raised Date': '2026-09-01', Status: 'On Hold', 'Found In': 'SIT' });
+    c.append({ 'Defect ID': 'UNK-3', Summary: 'x', Priority: 'P2', 'Raised Date': '2026-09-01', Status: '', 'Found In': 'SIT' });
+  });
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => {
+    c.append({ 'TSR Ref': 'UNK-T', Description: 'x', 'Received Date': '2026-09-01', Status: 'Pending Review' });
+  });
+  edit(wb, 'Resourcing', 'Role', (aoa, c) => {
+    c.append({ Role: 'Extra Role', Name: 'Sam Seconded', Organisation: 'ATS', Allocation: 1, Status: 'Seconded' });
+  });
+  const data = K.parse(wb);
+  const dm = msgs(data, 'Defect_Log').filter((m) => /not a recognised/.test(m));
+  assert.equal(dm.length, 1, 'two rows with the same unknown status aggregate into one warning');
+  assert.match(dm[0], /"On Hold" is not a recognised defect status \(2 rows\)/);
+  assert.ok(has(msgs(data, 'Defect_Log'), /Status is blank on 1 defect — it counts as open/));
+  assert.ok(has(msgs(data, 'TSR_Log'), /"Pending Review" is not a recognised TSR status \(1 row\)/));
+  assert.ok(has(msgs(data, 'Resourcing'), /"Seconded" is not a recognised resourcing status \(1 row\)/));
+});
+
+test('quality: a missing TSR_Log sheet warns at parse time and the TSR scorecard is Grey, not Green', () => {
+  const missing = K.parse(dropSheet(freshen(base()), 'TSR_Log'));
+  assert.equal(missing.sheets.tsr, false);
+  assert.ok(has(msgs(missing, 'TSR_Log'), /no TSR_Log sheet/));
+  const res = K.computeAll(missing, K.monthPeriod(K.months(missing).slice(-1)[0]), { today: '2026-12-31' }).byKey.tsr;
+  assert.equal(res.rag, 'Grey');
+  assert.equal(res.position, 'No TSR sheet');
+  assert.equal(res.empty, true);
+  // sheet present but empty: still Green "No TSRs in period"
+  const wb = freshen(base());
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => { c.dataRows().forEach((x) => aoa[x.i].fill('')); });
+  const emptyData = K.parse(wb);
+  assert.equal(emptyData.sheets.tsr, true);
+  assert.deepEqual(emptyData.tsrs, []);
+  const res2 = K.computeAll(emptyData, K.monthPeriod(K.months(emptyData).slice(-1)[0]), { today: '2026-12-31' }).byKey.tsr;
+  assert.equal(res2.rag, 'Green');
+  assert.equal(res2.position, 'No TSRs in period');
+});
+
+test('quality: unparseable Milestone Forecast / Completed dates are reported at parse time; blank stays silent', () => {
+  const wb = freshen(base());
+  let name0, name1;
+  edit(wb, 'Milestones', 'Milestone', (aoa, c) => {
+    const rows = c.dataRows();
+    name0 = aoa[rows[0].i][c.col('Milestone')];
+    name1 = aoa[rows[1].i][c.col('Milestone')];
+    aoa[rows[0].i][c.col('Forecast Date')] = 'next March';
+    aoa[rows[1].i][c.col('Completed Date')] = '32/13/2026';
+  });
+  const data = K.parse(wb);
+  const m = msgs(data, 'Milestones').filter((x) => /is not a valid date/.test(x));
+  assert.equal(m.length, 2, 'one warning per unparseable milestone date');
+  assert.ok(m.some((x) => /Forecast Date "next March" is not a valid date/.test(x) && x.includes(name0)), 'forecast warning names the milestone');
+  assert.ok(m.some((x) => /Completed Date "32\/13\/2026" is not a valid date/.test(x) && x.includes(name1)), 'completed warning names the milestone');
+  // the clean sample has blank forecast dates and stays silent about them
+  assert.ok(!msgs(K.parse(freshen(base())), 'Milestones').some((x) => /Forecast Date/.test(x)));
+});
+
+test('quality: Bank_Holidays dates in column B are read (and never double-counted)', () => {
+  const clean = K.parse(base());
+  const wb = base();
+  const aoa = XLSX.utils.sheet_to_json(wb.Sheets['Bank_Holidays'], { header: 1, raw: true, defval: null });
+  aoa.forEach((r) => { const t = r[0]; r[0] = r[1]; r[1] = t; }); // dates move to column B, names to column A
+  const firstDateRow = aoa.find((r) => r[1] instanceof Date);
+  firstDateRow[0] = firstDateRow[1]; // the same date in both columns must still count once
+  wb.Sheets['Bank_Holidays'] = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true });
+  const data = K.parse(wb);
+  assert.deepEqual(data.holidays, clean.holidays);
+  assert.ok(!has(msgs(data, 'Bank_Holidays'), /No bank holidays were read/));
 });
 
 test('quality: production defects with unrecognised priorities are reported as unbanded, naming the values', () => {
