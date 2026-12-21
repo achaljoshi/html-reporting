@@ -385,7 +385,7 @@
   function covLevel(s, lvl, th) {
     const reqs = s[lvl + "Reqs"], tcs = s[lvl + "Tcs"], cov = s[lvl + "Cov"];
     const target = { high: th.covHigh, med: th.covMed, low: th.covLow }[lvl];
-    const pct = reqs > 0 && cov != null ? cov / reqs : null;
+    const pct = reqs > 0 && cov != null ? Math.min(1, cov / reqs) : null; // a share of a whole cannot exceed 100% (over-coverage is warned in K.quality)
     let rag = "Grey";
     if (pct != null) rag = target <= 0 ? "Green" : pct >= target ? "Green" : pct >= target - th.covTol ? "Amber" : "Red";
     return { reqs, tcs, cov, pct, target, variance: pct != null ? pct - target : null, tpr: reqs > 0 && tcs != null ? tcs / reqs : null, rag };
@@ -444,6 +444,14 @@
     const rejPct = totRaised ? totRej / totRaised : 0;
     const rejRag = (x) => (x <= th.rejGreen ? "Green" : x <= th.rejAmber ? "Amber" : "Red");
     r.autoRag = r.rag = rejRag(rejPct);
+    // Escapes also cap the RAG, by escape share: escapes as a share of the defects DDE
+    // classifies (found in Testing or Production — the complement of the DDE ratio above),
+    // on the same bands as the rejection rate. The cap only ever lowers the RAG.
+    const escShare = ft + fp > 0 ? fp / (ft + fp) : null;
+    const escCap = escShare == null || escShare <= th.rejGreen ? null : escShare <= th.rejAmber ? "Amber" : "Red";
+    const ragBeforeCap = r.rag;
+    if (escCap) r.autoRag = r.rag = R.worst([r.rag, escCap]);
+    const capBinds = r.rag !== ragBeforeCap;
     const phases = Array.from(new Set(valid.map((d) => d.testType))).join("/") || "testing";
     r.position = `${ft} defect${ft === 1 ? "" : "s"} found in ${phases}` + (fp ? ` · ${fp} escaped to production` : "");
     r.metric = { value: ft, text: String(ft), label: "Defects found in testing", better: null, fmt: "int" };
@@ -451,16 +459,21 @@
     const sev = {}; valid.forEach((d) => { const k = d.severity || "Unclassified"; sev[k] = (sev[k] || 0) + 1; });
     const raisedByWeek = {};
     all.forEach((d) => { const we = D.weekEnding(d.raised); raisedByWeek[we] = (raisedByWeek[we] || 0) + 1; });
-    r.detail = { byPri, totRaised, totRej, rejPct, ft, fp, dde, open: openD, sev, rejRag: rejRag(rejPct),
+    r.detail = { byPri, totRaised, totRej, rejPct, ft, fp, dde, escShare, escCap, capBinds, open: openD, sev, rejRag: rejRag(rejPct),
       raisedByWeek, cumulTotal: valid.length, perPeriod: inPer.length };
     const breakdown = K.PRIORITIES.map((pri, i) => ({ pri, n: byPri[i].cumul })).filter((x) => x.n).map((x) => `${x.n} ${x.pri.split(" ")[1]}`).join(", ");
     r.highlights.push(`${plural(ft, "defect")} identified during ${phases} to date (${breakdown || "none"}); ${plural(inPer.length, "defect")} raised in ${p.multi ? "the selected " + p.type + "s" : p.type === "week" ? "the week" : "the month"}.`);
-    r.highlights.push(`${totRej} rejected after investigation (${pct1S(rejPct)} rejection rate)${fp ? "" : "; no defects have escaped to production"}.`);
+    r.highlights.push(`${totRej} rejected after investigation (${pct1S(rejPct)} rejection rate)${fp ? `; ${plural(fp, "defect")} escaped to production (${pct1S(escShare)} of classified defects)` : "; no defects have escaped to production"}.`);
     const openP1 = openD.filter((d) => d.priority === "P1 High");
     if (openD.length) r.concern.push(`${plural(openD.length, "defect")} remain open${openP1.length ? ` (${openP1.length} High priority)` : ""}, blocking ${N.int(openD.reduce((a, d) => a + d.blocked, 0))} test cases: ${openD.slice(0, 4).map((d) => d.id).join(", ")}.`);
+    if (escCap) r.concern.push(`${plural(fp, "defect")} escaped to production — an escape share of ${pct1S(escShare)}, above the ${pctS(th.rejGreen)} tolerance — so DDE can show no better than ${escCap} whatever the rejection rate says.`);
     const owners = Array.from(new Set(openD.map((d) => d.owner).filter(Boolean)));
     if (owners.length) r.actions.push(`Awaiting resolution / fix confirmation from ${owners.join(", ")}.`);
-    r.exec = `Defect identification remains effective: ${plural(ft, "defect")} found in testing and ${fp ? plural(fp, "defect") + " in production" : "none in production"}, giving a detection effectiveness of ${dde == null ? "n/a" : pctS(dde)}. The rejection rate is ${pct1S(rejPct)}, which is ${r.rag === "Green" ? "within" : "above"} tolerance.`;
+    r.exec = !fp
+      ? `Defect identification remains effective: ${plural(ft, "defect")} found in testing and none in production, giving a detection effectiveness of ${dde == null ? "n/a" : pctS(dde)}. The rejection rate is ${pct1S(rejPct)}, which is ${r.rag === "Green" ? "within" : "above"} tolerance.`
+      : capBinds
+        ? `Defect detection is capped by production escapes: ${plural(ft, "defect")} found in testing but ${plural(fp, "defect")} escaped to production (${pct1S(escShare)} of classified defects), which caps DDE at ${r.rag} even though the rejection rate is ${pct1S(rejPct)}.`
+        : `Defect identification remains effective on the rejection measure (${pct1S(rejPct)}), but ${plural(fp, "defect")} escaped to production (${pct1S(escShare)} of classified defects), giving a detection effectiveness of ${dde == null ? "n/a" : pctS(dde)}.`;
     return r;
   }
 
@@ -540,8 +553,10 @@
     if (!s || (!s.tdTotal && !s.tcTotal)) return empty("automation", "No automation data");
     const th = data.th, r = base("automation", p);
     const ps = snapAt(data, ctx.prevEnd);
-    const td = s.tdTotal > 0 ? s.tdDone / s.tdTotal : null, tc = s.tcTotal > 0 ? s.tcDone / s.tcTotal : null;
-    const ptd = ps && ps.tdTotal > 0 ? ps.tdDone / ps.tdTotal : null, ptc = ps && ps.tcTotal > 0 ? ps.tcDone / ps.tcTotal : null;
+    // a blank "done" count is no data for that measure (null), never 0%; ratios clamp at 100%
+    const ratioOf = (done, total) => (total > 0 ? (done == null ? null : Math.min(1, done / total)) : null);
+    const td = ratioOf(s.tdDone, s.tdTotal), tc = ratioOf(s.tcDone, s.tcTotal);
+    const ptd = ps ? ratioOf(ps.tdDone, ps.tdTotal) : null, ptc = ps ? ratioOf(ps.tcDone, ps.tcTotal) : null;
     // rated on the lower of the two measures when both are reported, so strong test-data automation
     // cannot mask weak test-case automation (and vice versa)
     const lowerOf = (a, b) => (a != null && b != null ? Math.min(a, b) : a != null ? a : b);
@@ -550,17 +565,27 @@
     const both = td != null && tc != null;
     const binding = both ? (td <= tc ? "test data" : "test cases") : td != null ? "test data" : "test cases";
     const improved = main != null && pmain != null && main > pmain;
+    if (main == null) return empty("automation", "No automation data"); // totals recorded but nothing counted as done or not done
     r.autoRag = r.rag = main != null && (main >= th.autoTarget || improved) ? "Green" : main != null && main < th.autoTarget / 2 ? "Red" : "Amber";
+    // Green can be earned two ways: meeting the target, or improving while below it (the documented
+    // rule). The narrative must say which — a Green earned on improvement is not coverage at target.
+    const greenOnImprovement = r.rag === "Green" && improved && main < th.autoTarget;
     r.position = `${pctS(td)} test data / ${pctS(tc)} test cases`;
     r.metric = { value: main, text: pctS(main), label: both ? "Automation (lower of data / cases)" : td != null ? "Test data automation" : "Test case automation", better: "up", fmt: "pct" };
-    r.detail = { td, tc, main, binding, tdTotal: s.tdTotal, tdDone: s.tdDone, tcTotal: s.tcTotal, tcDone: s.tcDone, ptd, ptc, improved, target: th.autoTarget,
-      series: data.snapshots.filter((x) => x.weekEnding <= p.end && (x.tdTotal || x.tcTotal)).map((x) => ({ we: x.weekEnding, td: x.tdTotal > 0 ? x.tdDone / x.tdTotal : null, tc: x.tcTotal > 0 ? x.tcDone / x.tcTotal : null })) };
-    r.highlights.push(`Test data setup automation covers ${N.int(s.tdDone)} of ${N.int(s.tdTotal)} automatable scenarios (${pct1S(td)}); test-case execution automation covers ${N.int(s.tcDone)} of ${N.int(s.tcTotal)} (${pct1S(tc)}).`);
+    r.detail = { td, tc, main, binding, tdTotal: s.tdTotal, tdDone: s.tdDone, tcTotal: s.tcTotal, tcDone: s.tcDone, ptd, ptc, improved, greenOnImprovement, target: th.autoTarget,
+      series: data.snapshots.filter((x) => x.weekEnding <= p.end && (x.tdTotal || x.tcTotal)).map((x) => ({ we: x.weekEnding, td: ratioOf(x.tdDone, x.tdTotal), tc: ratioOf(x.tcDone, x.tcTotal) })) };
+    const tdTxt = s.tdDone == null ? `Test data setup automation is not recorded against ${N.int(s.tdTotal)} automatable scenarios` : `Test data setup automation covers ${N.int(s.tdDone)} of ${N.int(s.tdTotal)} automatable scenarios (${pct1S(td)})`;
+    const tcTxt = s.tcDone == null ? `test-case execution automation is not recorded against ${N.int(s.tcTotal)} automatable cases` : `test-case execution automation covers ${N.int(s.tcDone)} of ${N.int(s.tcTotal)} (${pct1S(tc)})`;
+    r.highlights.push(`${tdTxt}; ${tcTxt}.`);
     if (improved) r.highlights.push(`Automation (${binding}, the lower measure) has improved by ${((main - pmain) * 100).toFixed(1)} points since the previous period.`);
     if (main != null && main < th.autoTarget) r.concern.push(`Automation is ${((th.autoTarget - main) * 100).toFixed(0)} points short of the ${pctS(th.autoTarget)} target; ${pctS(1 - main)} of ${binding === "test data" ? "test data preparation" : "test case execution"} remains manual.`);
-    r.exec = both
-      ? `Automation stands at ${pct1S(main)} on the lower of its two measures (test data ${pct1S(td)}, test cases ${pct1S(tc)})${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`
-      : `${td != null ? "Test data" : "Test case"} automation stands at ${pct1S(main)}${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`;
+    r.exec = greenOnImprovement
+      ? both
+        ? `Automation stands at ${pct1S(main)} on the lower of its two measures (test data ${pct1S(td)}, test cases ${pct1S(tc)}) — below the ${pctS(th.autoTarget)} target, but improving, so it shows Green under the agreed rule that an improving trend earns Green, not on coverage against target. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`
+        : `${td != null ? "Test data" : "Test case"} automation stands at ${pct1S(main)} — below the ${pctS(th.autoTarget)} target, but improving, so it shows Green under the agreed rule that an improving trend earns Green, not on coverage against target. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`
+      : both
+        ? `Automation stands at ${pct1S(main)} on the lower of its two measures (test data ${pct1S(td)}, test cases ${pct1S(tc)})${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`
+        : `${td != null ? "Test data" : "Test case"} automation stands at ${pct1S(main)}${improved ? " and is improving" : ""}. Increasing automation is the main lever to cut preparation effort, accelerate test cycles and improve repeatability.`;
     return r;
   }
 
@@ -571,6 +596,9 @@
     }
     if (asOf > m.due) return { m, status: "Overdue", rag: "Red", delay: D.diff(m.due, asOf) };
     const dd = D.diff(asOf, m.due);
+    // a forecast date that has already passed without completion can no longer be met as
+    // stated — it is not "On Schedule", whatever the due date says
+    if (m.forecast && m.forecast < asOf) return { m, status: "Forecast Passed", rag: m.critical ? "Red" : "Amber", delay: D.diff(m.forecast, asOf), forecastPassed: true, daysTo: dd };
     if (m.forecast && m.forecast > m.due) {
       const slip = D.diff(m.due, m.forecast);
       return { m, status: "Forecast Late", rag: m.critical || slip > th.msWindow ? "Red" : "Amber", delay: slip, slip, daysTo: dd };
@@ -584,24 +612,34 @@
     const th = data.th, asOf = ctx.asOf, r = base("milestones", p);
     const ev = data.milestones.map((m) => msEval(m, asOf, th)).sort((a, b) => (a.m.due < b.m.due ? -1 : 1));
     const c = (s) => ev.filter((e) => e.status === s).length;
-    const total = ev.length, completed = c("Completed"), late = c("Completed Late"), overdue = c("Overdue"), onSched = c("On Schedule"), forecastLate = c("Forecast Late");
+    const total = ev.length, completed = c("Completed"), late = c("Completed Late"), overdue = c("Overdue"), onSched = c("On Schedule"), forecastLate = c("Forecast Late"), forecastPassed = c("Forecast Passed");
     const amber = ev.filter((e) => e.rag === "Amber").length;
-    const adherence = (total - overdue - late) / total;
+    const adherence = (total - overdue - late - forecastLate - forecastPassed) / total;
     r.autoRag = r.rag = ev.some((e) => e.rag === "Red") ? "Red" : amber / total > th.msAmberShare ? "Amber" : "Green";
     const critDelay = Math.max(0, ...ev.filter((e) => e.m.critical).map((e) => e.delay));
-    r.position = `${Math.round(adherence * 100)}% on schedule · ${overdue} overdue${forecastLate ? ` · ${forecastLate} forecast late` : ""}`;
+    r.position = `${Math.round(adherence * 100)}% on schedule · ${overdue} overdue${forecastLate ? ` · ${forecastLate} forecast late` : ""}${forecastPassed ? ` · ${forecastPassed} forecast passed` : ""}`;
     r.metric = { value: adherence, text: pctS(adherence), label: "Milestone adherence", better: "up", fmt: "pct" };
-    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, amber, adherence, critDelay };
-    r.highlights.push(`${completed + late} of ${total} milestones completed${late ? ` (${late} late)` : ", none completed late"}; ${onSched} on schedule; ${overdue} overdue${forecastLate ? `; ${forecastLate} forecast late` : ""}.`);
+    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, forecastPassed, amber, adherence, critDelay };
+    r.highlights.push(`${completed + late} of ${total} milestones completed${late ? ` (${late} late)` : ", none completed late"}; ${onSched} on schedule; ${overdue} overdue${forecastLate ? `; ${forecastLate} forecast late` : ""}${forecastPassed ? `; ${forecastPassed} past their forecast date` : ""}.`);
     const next = ev.filter((e) => e.status === "On Schedule" || e.status === "Forecast Late").slice(0, 3);
     if (next.length) r.highlights.push(`Next due: ${next.map((e) => `${e.m.name} (${D.fmt(e.m.due, false)}${e.status === "Forecast Late" ? ", forecast " + D.fmt(e.m.forecast, false) : ""})`).join("; ")}.`);
     ev.filter((e) => e.status === "Overdue").forEach((e) => r.concern.push(`${e.m.name} is ${plural(e.delay, "day")} overdue against the planned date of ${D.fmt(e.m.due)}${e.m.forecast ? `; recovery forecast ${D.fmt(e.m.forecast)}` : ""}.`));
     ev.filter((e) => e.status === "Forecast Late").forEach((e) => r.concern.push(`${e.m.name} is forecast to complete ${plural(e.slip, "day")} after its planned date of ${D.fmt(e.m.due)} (forecast ${D.fmt(e.m.forecast)}).`));
+    ev.filter((e) => e.status === "Forecast Passed").forEach((e) => r.concern.push(`${e.m.name}'s forecast date of ${D.fmt(e.m.forecast)} has passed without completion (${plural(e.delay, "day")} ago) — a fresh forecast is needed.`));
+    // the variance wording counts every kind of lateness, not just overdue milestones
+    const variance = overdue + forecastLate + forecastPassed + late;
+    const vparts = [];
+    if (overdue) vparts.push(`${overdue} overdue`);
+    if (forecastLate) vparts.push(`${forecastLate} forecast late`);
+    if (forecastPassed) vparts.push(`${forecastPassed} past their forecast date`);
+    if (late) vparts.push(`${late} completed late`);
     r.exec = overdue
-      ? `${Math.round(adherence * 100)}% milestone adherence. Schedule variance is concentrated in ${overdue === 1 ? "a single milestone" : overdue + " milestones"} rather than being systemic; focused recovery attention is required.`
-      : forecastLate
-        ? `${Math.round(adherence * 100)}% milestone adherence. No milestone is overdue yet, but ${forecastLate === 1 ? "one milestone is" : forecastLate + " milestones are"} forecast to complete after the planned date; recovery action now can still protect the plan.`
-        : `All milestones are completed or progressing to plan (${Math.round(adherence * 100)}% adherence).`;
+      ? `${Math.round(adherence * 100)}% milestone adherence. Schedule variance is concentrated in ${variance === 1 ? "a single milestone" : variance + " milestones"} (${vparts.join(", ")}) rather than being systemic; focused recovery attention is required.`
+      : forecastLate || forecastPassed
+        ? `${Math.round(adherence * 100)}% milestone adherence. No milestone is overdue yet, but ${vparts.join(" and ")}; recovery action now can still protect the plan.`
+        : late
+          ? `${Math.round(adherence * 100)}% milestone adherence. ${late === 1 ? "One milestone completed" : late + " milestones completed"} late; nothing is currently overdue or forecast late.`
+          : `All milestones are completed or progressing to plan (${Math.round(adherence * 100)}% adherence).`;
     return r;
   }
 
@@ -610,12 +648,12 @@
     if (!snaps.length) return empty("environment", "No environment data");
     const th = data.th, r = base("environment", p);
     const days = snaps.reduce((a, s) => a + (s.testDays || 0), 0), down = snaps.reduce((a, s) => a + (s.downtime || 0), 0);
-    const req = days * th.hoursPerTestDay, avail = req > 0 ? 1 - down / req : null;
+    const req = days * th.hoursPerTestDay, avail = req > 0 ? Math.max(0, 1 - down / req) : null; // availability floors at 0% (excess downtime is warned in K.quality)
     const u = p.units || 1, g = (p.type === "week" ? th.dtWGreen : th.dtMGreen) * u, a = (p.type === "week" ? th.dtWAmber : th.dtMAmber) * u;
     r.autoRag = r.rag = down <= g ? "Green" : down <= a ? "Amber" : "Red";
     r.position = `${pct1S(avail)}`;
     r.metric = { value: avail, text: pct1S(avail), label: "Availability", better: "up", fmt: "pct1" };
-    const series = data.snapshots.filter((x) => x.weekEnding <= p.end && x.testDays != null).map((x) => ({ we: x.weekEnding, down: x.downtime || 0, avail: x.testDays > 0 ? 1 - (x.downtime || 0) / (x.testDays * th.hoursPerTestDay) : null }));
+    const series = data.snapshots.filter((x) => x.weekEnding <= p.end && x.testDays != null).map((x) => ({ we: x.weekEnding, down: x.downtime || 0, avail: x.testDays > 0 ? Math.max(0, 1 - (x.downtime || 0) / (x.testDays * th.hoursPerTestDay)) : null }));
     r.detail = { days, down, req, avail, greenAt: g, amberAt: a, series, weeks: snaps };
     r.highlights.push(`${N.round1(down)} hours of test environment downtime across ${days} planned test days (${N.round1(req)} required hours) — ${pct1S(avail)} availability.`);
     r.highlights.push(`Downtime thresholds for the ${p.multi ? p.units + " " + p.type + "s" : p.type}: Green ≤ ${g}h, Amber ≤ ${a}h.`);
@@ -681,7 +719,7 @@
 
   function kResource(data, p, ctx) {
     const s = snapAt(data, p.end);
-    if (!s || s.resPlan == null) return empty("resource", "No resourcing data");
+    if (!s || s.resPlan == null || s.resAct == null) return empty("resource", "No resourcing data"); // a blank Actual is no data, not 0 of plan
     const th = data.th, r = base("resource", p);
     const ratio = s.resPlan > 0 ? s.resAct / s.resPlan : null;
     r.autoRag = r.rag = ratio == null ? "Grey" : ratio >= 1 ? "Green" : ratio >= th.resAmber ? "Amber" : "Red";
@@ -703,6 +741,18 @@
     if (!rows.length) return empty("demand", "No forecast data");
     const r = base("demand", p);
     const next3 = rows.slice(0, 3);
+    // planned demand with no availability recorded anywhere in the window is no-data (Grey):
+    // substituting plan for missing availability would otherwise read Green "Capacity aligned"
+    if (next3.every((d) => d.available == null)) {
+      const peak0 = rows.reduce((a, d) => (d.planned > a.planned ? d : a), rows[0]);
+      r.autoRag = r.rag = "Grey"; r.empty = true;
+      r.position = "Availability not recorded";
+      r.metric = { value: null, text: "—", label: "Max gap (next 3 months)", better: "down", fmt: "fte" };
+      r.detail = { rows: data.demand.filter((d) => d.month >= D.add(m0, -92)), upcoming: rows, maxGap: null, peak: peak0 };
+      r.highlights.push(`Resource visibility through ${D.fmtMonth(rows[rows.length - 1].month.slice(0, 7))}; peak planned demand ${peak0.planned} FTE in ${D.fmtMonth(peak0.month.slice(0, 7), false)}.`);
+      r.exec = "Planned demand is forecast for the next three months, but available capacity has not been recorded, so the gap against demand cannot be assessed.";
+      return r;
+    }
     const gap = (d) => (d.planned || 0) - (d.available == null ? d.planned : d.available);
     const maxGap = Math.max(0, ...next3.map(gap));
     r.autoRag = r.rag = maxGap > 1 ? "Red" : maxGap > 0 ? "Amber" : "Green";
@@ -730,7 +780,13 @@
     r.detail = { spend: s.spend, forecast: fc, budget, spendPct, series: data.snapshots.filter((x) => x.weekEnding <= p.end && x.spend != null).map((x) => ({ we: x.weekEnding, spend: x.spend, forecast: x.forecast })) };
     r.highlights.push(`${N.gbp(s.spend)} spent to date${spendPct != null ? ` (${pctS(spendPct)} of the ${N.gbp(budget)} budget)` : ""}; forecast at completion ${N.gbp(fc)}.`);
     if (rag === "Amber" || rag === "Red") r.concern.push(`Forecast exceeds budget by ${N.gbp(fc - budget)} (${pct1S(fc / budget - 1)}).`);
-    r.exec = rag === "Green" ? "Commercials are on track: forecast and delivery commitments remain aligned to budget." : "The forecast at completion is above budget — a commercial review is recommended.";
+    r.exec = rag === "Green"
+      ? "Commercials are on track: forecast and delivery commitments remain aligned to budget."
+      : fc == null
+        ? "Commercials cannot be assessed yet: spend is recorded, but no forecast at completion has been provided to compare with the budget."
+        : !budget
+          ? "Commercials cannot be assessed yet: a forecast exists, but no budget is set in the Config sheet to compare it with."
+          : "The forecast at completion is above budget — a commercial review is recommended.";
     return r;
   }
 
@@ -908,10 +964,13 @@
     data.tsrs.forEach((t) => {
       if (t.returned && t.returned < t.received) w.push({ sheet: "TSR_Log", msg: `${t.ref}: Returned Date is before Received Date.` });
       if (t.returned && t.status === "Open") w.push({ sheet: "TSR_Log", msg: `${t.ref} has a Returned Date but status is Open.` });
+      if (t.status === "Returned" && !t.returned) w.push({ sheet: "TSR_Log", msg: `${t.ref} has status Returned but no Returned Date — it still counts as open and keeps ageing against the SLA.` });
     });
     data.snapshots.forEach((s) => {
       ["high", "med", "low"].forEach((l) => { if (s[l + "Cov"] != null && s[l + "Reqs"] != null && s[l + "Cov"] > s[l + "Reqs"]) w.push({ sheet: "Weekly_Snapshot", msg: `W/E ${s.weekEnding}: ${l} risk covered requirements exceed total requirements.` }); });
       if (s.tdDone != null && s.tdTotal != null && s.tdDone > s.tdTotal) w.push({ sheet: "Weekly_Snapshot", msg: `W/E ${s.weekEnding}: automated test-data setups exceed automatable.` });
+      if (s.tcDone != null && s.tcTotal != null && s.tcDone > s.tcTotal) w.push({ sheet: "Weekly_Snapshot", msg: `W/E ${s.weekEnding}: automated test cases exceed total test cases.` });
+      if (s.testDays != null && s.downtime != null && data.th && s.downtime > s.testDays * data.th.hoursPerTestDay) w.push({ sheet: "Weekly_Snapshot", msg: `W/E ${s.weekEnding}: downtime (${N.round1(s.downtime)}h) exceeds the planned test time (${s.testDays} test days × ${data.th.hoursPerTestDay}h = ${N.round1(s.testDays * data.th.hoursPerTestDay)}h) — availability is shown as 0%.` });
       if (D.dow(s.weekEnding) !== 5) w.push({ sheet: "Weekly_Snapshot", msg: `W/E ${s.weekEnding} is not a Friday.` });
       if (s.weekEnding > D.todayIso()) w.push({ sheet: "Weekly_Snapshot", msg: `W/E ${s.weekEnding} is in the future — it looks pre-filled. Reports open on the latest week that has already started, but this row still counts if you select it.` });
     });

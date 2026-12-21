@@ -435,3 +435,216 @@ test('#31 D1: Found In dominates Test Type, and "Non-production" classifies as T
   assert.deepEqual(byId, { 'FI-1': 'Production', 'FI-2': 'Testing', 'FI-3': 'Testing', 'FI-4': 'Production', 'FI-5': 'Testing' },
     'Production Found In stays Production; Testing Found In wins over a Production Test Type; blank Found In falls back to Test Type');
 });
+
+// ---- #32: KPI RAG / narrative must not contradict the data -------------------------------
+
+const cloneData = (sample) => { const d = JSON.parse(JSON.stringify(sample.data)); delete d._hols; return d; };
+const mkDefect = (id, foundIn, status) => ({ id, raised: '2026-09-05', resolved: status === 'Closed' || status === 'Rejected' ? '2026-09-10' : '', status: status || 'Closed', priority: 'P2 Medium', severity: '2', foundIn, testType: 'SIT', blocked: 0, owner: '', summary: 'x', topic: '' });
+const ddeWith = (ft, fp, rej) => {
+  const data = cloneData(samples[0]);
+  data.defects = [];
+  for (let i = 0; i < ft; i++) data.defects.push(mkDefect('T' + i, 'Testing'));
+  for (let i = 0; i < fp; i++) data.defects.push(mkDefect('P' + i, 'Production', 'Open'));
+  for (let i = 0; i < (rej || 0); i++) data.defects.push(mkDefect('R' + i, 'Testing', 'Rejected'));
+  return K.computeAll(data, K.monthPeriod('2026-09'), { today: TODAY }).byKey.dde;
+};
+
+test('#32 DDE: production escapes cap the RAG by escape share (≤5% none, 5–10% Amber, >10% Red); the cap only lowers', () => {
+  const none = ddeWith(95, 5); // 5% escapes, no rejections
+  assert.equal(none.detail.escShare, 0.05);
+  assert.equal(none.detail.escCap, null, 'a 5% escape share does not cap');
+  assert.equal(none.rag, 'Green');
+  const justOver5 = ddeWith(94, 6); // 6%
+  assert.equal(justOver5.detail.escCap, 'Amber');
+  assert.equal(justOver5.rag, 'Amber', 'a 6% escape share caps Green at Amber');
+  const at10 = ddeWith(90, 10); // exactly 10%
+  assert.equal(at10.detail.escCap, 'Amber', 'a 10% escape share caps at Amber, not Red');
+  assert.equal(at10.rag, 'Amber');
+  const over10 = ddeWith(89, 11); // 11%
+  assert.equal(over10.detail.escCap, 'Red');
+  assert.equal(over10.rag, 'Red', 'an 11% escape share caps at Red');
+  const mass = ddeWith(2000, 250); // the charter case: 250 escapes, share 11.1%
+  assert.equal(mass.rag, 'Red', '250 escapes cannot leave DDE Green');
+  const rejRed = ddeWith(79, 6, 15); // rejection rate 15% (Red) with a 7% escape share (Amber cap)
+  assert.equal(rejRed.detail.escCap, 'Amber');
+  assert.equal(rejRed.rag, 'Red', 'the cap never raises a RAG the rejection rate already set');
+});
+
+test('#32 DDE: the narrative mentions escapes whenever any exist, and names the cap when it binds', () => {
+  const clean = ddeWith(50, 0);
+  assert.match(clean.exec, /remains effective/, 'no escapes: the original wording stands');
+  assert.match(clean.highlights.join(' '), /no defects have escaped to production/);
+  const some = ddeWith(95, 5); // escapes exist, no cap
+  assert.match(some.exec, /escaped to production/, 'escapes are named in the exec summary');
+  assert.doesNotMatch(some.exec, /remains effective:/, 'the unqualified claim is dropped when escapes exist');
+  assert.match(some.highlights.join(' '), /escaped to production \(5\.0% of classified defects\)/);
+  const capped = ddeWith(89, 11);
+  assert.match(capped.exec, /caps DDE at Red/, 'a binding cap is named as the reason for the RAG');
+  assert.match(capped.concern.join(' '), /no better than Red/, 'the concern explains the cap');
+});
+
+test('#32 automation: Green earned by improvement below target says so in the exec summary', () => {
+  const auto = (tdDone, tcDone, prev) => {
+    const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+    edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+      const rows = c.dataRows(), last = rows[rows.length - 1], before = rows[rows.length - 2];
+      const set = (r, td, tc) => {
+        aoa[r.i][c.col('Automatable Test Data Setups')] = 100; aoa[r.i][c.col('Automated Test Data Setups')] = td;
+        aoa[r.i][c.col('Automatable Test Cases')] = 100; aoa[r.i][c.col('Automated Test Cases')] = tc;
+      };
+      set(last, tdDone, tcDone);
+      if (prev) set(before, prev[0], prev[1]);
+    });
+    const data = K.parse(wb);
+    const last = data.snapshots[data.snapshots.length - 1];
+    return K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.automation;
+  };
+  const byImprovement = auto(30, 30, [20, 20]); // 30% vs a 95% target: Red band, but improving
+  assert.equal(byImprovement.rag, 'Green', 'the documented improving rule still applies');
+  assert.equal(byImprovement.detail.greenOnImprovement, true);
+  assert.match(byImprovement.exec, /below the 95% target/, 'the exec summary acknowledges the shortfall');
+  assert.match(byImprovement.exec, /improv/, 'and credits the improvement');
+  const byTarget = auto(96, 97, [96, 97]);
+  assert.equal(byTarget.rag, 'Green');
+  assert.equal(byTarget.detail.greenOnImprovement, false, 'Green on target is not Green on improvement');
+  assert.doesNotMatch(byTarget.exec, /below the 95% target/);
+});
+
+test('#32 automation: a blank "done" count is no data for that measure, not 0%', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last = c.dataRows().pop();
+    aoa[last.i][c.col('Automatable Test Data Setups')] = 100; aoa[last.i][c.col('Automated Test Data Setups')] = 100;
+    aoa[last.i][c.col('Automatable Test Cases')] = 100; aoa[last.i][c.col('Automated Test Cases')] = '';
+  });
+  const data = K.parse(wb);
+  const last = data.snapshots[data.snapshots.length - 1];
+  const a = K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.automation;
+  assert.equal(a.detail.tc, null, 'blank automated test cases is null, not 0');
+  assert.equal(a.rag, 'Green', 'the reported measure (100% test data) carries the KPI');
+  assert.match(a.position, /— test cases/);
+  assert.doesNotMatch(a.highlights.join(' '), /covers — of/, 'no "covers — of N" highlight');
+  // both measures blank -> the KPI itself is no-data Grey
+  const wb2 = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb2, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last2 = c.dataRows().pop();
+    aoa[last2.i][c.col('Automated Test Data Setups')] = '';
+    aoa[last2.i][c.col('Automated Test Cases')] = '';
+  });
+  const data2 = K.parse(wb2);
+  const last2 = data2.snapshots[data2.snapshots.length - 1];
+  const a2 = K.computeAll(data2, K.weekPeriod(last2.weekEnding), { today: TODAY }).byKey.automation;
+  assert.equal(a2.empty, true);
+  assert.equal(a2.rag, 'Grey');
+});
+
+test('#32 automation: ratios above 100% are clamped in the position (666% cannot display)', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last = c.dataRows().pop();
+    aoa[last.i][c.col('Automatable Test Data Setups')] = 150; aoa[last.i][c.col('Automated Test Data Setups')] = 999;
+    aoa[last.i][c.col('Automatable Test Cases')] = 100; aoa[last.i][c.col('Automated Test Cases')] = 100;
+  });
+  const data = K.parse(wb);
+  const last = data.snapshots[data.snapshots.length - 1];
+  const a = K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.automation;
+  assert.equal(a.detail.td, 1, 'the test-data ratio is clamped at 100%');
+  assert.match(a.position, /^100% test data/);
+  assert.doesNotMatch(a.position + a.exec, /666%/);
+});
+
+test('#32 coverage: covered requirements above the total clamp to 100%, not 1388%', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last = c.dataRows().pop();
+    aoa[last.i][c.col('High Risk – Requirements')] = 72;
+    aoa[last.i][c.col('High Risk – Covered Reqs')] = 999;
+  });
+  const data = K.parse(wb);
+  const last = data.snapshots[data.snapshots.length - 1];
+  const cov = K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.coverage;
+  assert.equal(cov.detail.levels.high.pct, 1, 'coverage share is clamped at 100%');
+  assert.match(cov.position, /^100% High/);
+  assert.doesNotMatch(cov.position + cov.exec + cov.highlights.join(' '), /1388/);
+});
+
+test('#32 resource: a blank Resources Actual is no-data Grey, not "null of 6 FTE" Red', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last = c.dataRows().pop();
+    aoa[last.i][c.col('Resources Planned')] = 6;
+    aoa[last.i][c.col('Resources Actual')] = '';
+  });
+  const data = K.parse(wb);
+  const last = data.snapshots[data.snapshots.length - 1];
+  const r = K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.resource;
+  assert.equal(r.empty, true);
+  assert.equal(r.rag, 'Grey');
+  assert.doesNotMatch(r.position + r.highlights.join(' ') + r.exec, /null/);
+});
+
+test('#32 commercial: with no forecast recorded the exec summary does not claim "above budget"', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last = c.dataRows().pop();
+    aoa[last.i][c.col('Forecast at Completion')] = '';
+  });
+  const data = K.parse(wb);
+  assert.ok(data.snapshots[data.snapshots.length - 1].spend != null, 'spend is still recorded');
+  const last = data.snapshots[data.snapshots.length - 1];
+  const cm = K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.commercial;
+  assert.equal(cm.rag, 'Grey');
+  assert.doesNotMatch(cm.exec, /above budget/);
+  assert.match(cm.exec, /cannot be assessed/);
+});
+
+test('#32 environment: downtime beyond the required hours floors availability at 0%, never −150%', () => {
+  const wb = sampleWb('Self Assessment', 'ATS_Weekly_Data.xlsx');
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const last = c.dataRows().pop();
+    aoa[last.i][c.col('Planned Test Days')] = 1;
+    aoa[last.i][c.col('Downtime Hours')] = 20; // 20h down against 8 required hours = −150%
+  });
+  const data = K.parse(wb);
+  const last = data.snapshots[data.snapshots.length - 1];
+  const env = K.computeAll(data, K.weekPeriod(last.weekEnding), { today: TODAY }).byKey.environment;
+  assert.equal(env.detail.avail, 0);
+  assert.equal(env.position, '0.0%');
+  assert.doesNotMatch(env.position + env.exec + env.highlights.join(' '), /-150|−150/);
+});
+
+test('#32 demand: planned demand with no availability recorded is Grey, not Green "Capacity aligned"', () => {
+  const data = cloneData(samples[0]);
+  data.demand.forEach((d) => { d.available = null; });
+  const dm = K.computeAll(data, K.monthPeriod('2026-10'), { today: TODAY }).byKey.demand;
+  assert.equal(dm.rag, 'Grey');
+  assert.equal(dm.empty, true);
+  assert.equal(dm.position, 'Availability not recorded');
+  assert.equal(dm.metric.value, null);
+  assert.doesNotMatch(dm.exec, /aligned/);
+  const withAvail = K.computeAll(samples[0].data, K.monthPeriod('2026-10'), { today: TODAY }).byKey.demand;
+  assert.notEqual(withAvail.position, 'Availability not recorded', 'recorded availability keeps the normal path');
+});
+
+test('#32 milestones: adherence excludes forecast-late and forecast-passed milestones; the exec counts all variance', () => {
+  const th = { msWindow: 5, msAmberShare: 0.2 };
+  const passed = { name: 'Forecast slipped away', due: '2026-10-30', forecast: '2026-09-20', completed: '', critical: false };
+  const evP = K.msEval(passed, '2026-09-25', th);
+  assert.equal(evP.status, 'Forecast Passed', 'a forecast date that has passed without completion is not "On Schedule"');
+  assert.equal(evP.rag, 'Amber');
+  const data = cloneData(samples[0]);
+  data.milestones = [
+    { name: 'Late forecast', due: '2026-10-30', forecast: '2026-11-04', completed: '', critical: false },
+    { name: 'Fine one', due: '2026-12-01', forecast: '', completed: '', critical: false }];
+  const ms = K.computeAll(data, K.weekPeriod('2026-09-25'), { today: TODAY }).byKey.milestones;
+  assert.equal(ms.detail.forecastLate, 1);
+  assert.equal(ms.detail.adherence, 0.5, 'forecast-late milestones no longer count as on schedule');
+  data.milestones = [
+    { name: 'Overdue one', due: '2026-09-01', forecast: '', completed: '', critical: false },
+    { name: 'Late forecast', due: '2026-10-30', forecast: '2026-11-04', completed: '', critical: false },
+    { name: 'Fine one', due: '2026-12-01', forecast: '', completed: '', critical: false }];
+  const ms2 = K.computeAll(data, K.weekPeriod('2026-09-25'), { today: TODAY }).byKey.milestones;
+  assert.equal(ms2.detail.adherence, 1 / 3);
+  assert.doesNotMatch(ms2.exec, /single milestone/, 'variance across two milestones is not "concentrated in a single milestone"');
+  assert.match(ms2.exec, /2 milestones/);
+});

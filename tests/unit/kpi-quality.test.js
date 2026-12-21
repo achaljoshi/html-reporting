@@ -336,6 +336,39 @@ test('quality: Bank_Holidays dates in column B are read (and never double-counte
   assert.ok(!has(msgs(data, 'Bank_Holidays'), /No bank holidays were read/));
 });
 
+test('quality: automated test cases above the total are flagged, like test-data setups already are', () => {
+  const wb = freshen(base());
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const r = c.dataRows()[2].i;
+    aoa[r][c.col('Automated Test Cases')] = 99999; // far beyond any plausible Automatable Test Cases total
+  });
+  const m = msgs(K.parse(wb), 'Weekly_Snapshot');
+  assert.ok(has(m, /automated test cases exceed total test cases/), m.join(' | '));
+});
+
+test('quality: downtime beyond the planned test time is flagged (availability would go negative)', () => {
+  const wb = freshen(base());
+  edit(wb, 'Weekly_Snapshot', 'Week Ending', (aoa, c) => {
+    const r = c.dataRows()[2];
+    aoa[r.i][c.col('Planned Test Days')] = 1;
+    aoa[r.i][c.col('Downtime Hours')] = 20; // 20h against 1 day x 8h of planned test time
+  });
+  const m = msgs(K.parse(wb), 'Weekly_Snapshot').filter((x) => /availability is shown as 0%/.test(x));
+  assert.equal(m.length, 1, m.join(' | '));
+  assert.match(m[0], /^W\/E /);
+});
+
+test('quality: a TSR with status Returned but no Returned Date is flagged — and still counts as open', () => {
+  const wb = freshen(base());
+  edit(wb, 'TSR_Log', 'TSR Ref', (aoa, c) => {
+    c.append({ 'TSR Ref': 'RET-1', Description: 'returned on paper only', 'Received Date': '2026-09-01', Status: 'Returned', 'Returned Date': '' });
+  });
+  const data = K.parse(wb);
+  assert.ok(has(msgs(data, 'TSR_Log'), /RET-1 has status Returned but no Returned Date/), msgs(data, 'TSR_Log').join(' | '));
+  const tsr = K.computeAll(data, K.monthPeriod(K.months(data).slice(-1)[0]), { today: '2026-12-31' }).byKey.tsr;
+  assert.ok(tsr.detail.items.some((x) => x.t.ref === 'RET-1' && x.open), 'warning-only: the TSR still counts as open');
+});
+
 test('quality: production defects with unrecognised priorities are reported as unbanded, naming the values', () => {
   const wb = base();
   edit(wb, 'Defect_Log', 'Defect ID', (aoa, c) => {

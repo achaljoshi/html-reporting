@@ -83,7 +83,7 @@ Yellow = you type. Grey = formulas, don't type over. Rows whose **Notes** start 
 |---|---|
 | Risk Based Coverage | covered ÷ requirements per risk level; Green ≥ target, Amber within 2 pts, else Red; overall = worst of High & Medium |
 | Production Defect Leakage (Q) | Red: P1 ≥ 1, P2 ≥ 5 or P3 ≥ 6; Amber: any P2/P3; *Not in Production* until go-live |
-| Defect Detection Effectiveness | found in testing ÷ (testing + production); rejection % Green ≤ 5%, Amber ≤ 10% |
+| Defect Detection Effectiveness | found in testing ÷ (testing + production); rejection % Green ≤ 5%, Amber ≤ 10%; production escapes also cap the RAG by escape share (escapes ÷ (testing + production)): over 5% caps at Amber, over 10% at Red |
 | Defect Aging | working-day buckets; SLA 5 days; Green ≥ 80%, Amber ≥ 60% *(assumption)* |
 | Automation Coverage (Q) | rated on the lower of test-data and test-case automation when both are reported; Green if ≥ target or improving, Red below half the target |
 | Milestone Delivery | any Red milestone → Red; Amber if > 20% amber |
