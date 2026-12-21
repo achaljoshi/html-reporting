@@ -99,6 +99,104 @@ test('Export PDF (Monthly Council) produces a PDF download', async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+test('PDF export locks navigation, period stepping and re-entry until it finishes (#29)', async ({ page }) => {
+  test.setTimeout(180 * 1000);
+  const errors = await openApp(page);
+  await go(page, 'monthly', 'Monthly Council');
+  const downloads = [];
+  page.on('download', (d) => downloads.push(d));
+  const periodHead = page.locator('#view-monthly .sx-head h2');
+  const periodBefore = await periodHead.innerText();
+
+  // start the export (do not await the download yet — the pack takes a while to render).
+  // The blocked attempts below use DOM clicks on purpose: the export loop re-renders the
+  // section for every page, so a real mouse click cannot land mid-export (Playwright waits
+  // for a stable element until the export is over). A DOM click fires the same onclick
+  // handler a user's click would, synchronously, while the export is still running —
+  // which is asserted immediately before each attempt.
+  await page.locator('#btn-pdf').click();
+  await expect(page.locator('#btn-pdf')).toBeDisabled({ timeout: 10 * 1000 });
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+
+  // user navigation is refused while the export runs: the view must not change
+  await page.evaluate(() => document.querySelector('.nav-item[data-view="weekly"]').click());
+  expect(await page.evaluate(() => ATS.shell.currentView())).toBe('monthly');
+  await expect(page.locator('#view-title')).toHaveText('Monthly Council');
+
+  // period stepping is refused too (shift re-renders synchronously, so an immediate read is exact)
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  await page.evaluate(() => document.querySelector('#view-monthly .sx-controls button[title="Previous"]').click());
+  expect(await periodHead.innerText()).toBe(periodBefore);
+
+  // rail navigation is refused too: rail buttons call sec.go directly, so read the active
+  // page synchronously around the click (the export loop cannot interleave inside one turn)
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const rail = await page.evaluate(() => {
+    const active = () => document.querySelector('#view-monthly .sx-rail button.active');
+    const before = active().dataset.page;
+    const target = Array.from(document.querySelectorAll('#view-monthly .sx-rail button[data-page]')).find((b) => b.dataset.page !== before);
+    target.click();
+    return { before, after: active().dataset.page };
+  });
+  expect(rail.after).toBe(rail.before);
+
+  // the period picker is refused too: the "All" quick button flows through setKeys, which
+  // must not change the selection mid-export (later pages would render a different period
+  // under the original cover/filename). Heading read synchronously around the click.
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const picker = await page.evaluate(() => {
+    const head = () => document.querySelector('#view-monthly .sx-head h2').innerText;
+    const before = head();
+    document.querySelector('#view-monthly [data-q="all"]').click();
+    return { before, after: head() };
+  });
+  expect(picker.after).toBe(picker.before);
+  expect(picker.after).toBe(periodBefore);
+
+  // Load/Refresh is refused too: shell.load is the choke point for the sidebar
+  // Load/Refresh buttons, the council data-load buttons and the Settings load
+  // action — replacing the data re-renders the stage mid-capture. ATS.resync is
+  // stubbed so a pre-fix click cannot open the folder picker; the stub runs
+  // synchronously inside shell.load, so the count read in the same turn is exact.
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const refresh = await page.evaluate(() => {
+    window.__resyncCalls = 0;
+    ATS.resync = async () => { window.__resyncCalls += 1; return { cancelled: true }; };
+    document.querySelector('#btn-refresh-program').click();
+    return window.__resyncCalls;
+  });
+  expect(refresh).toBe(0);
+
+  // the theme toggle is refused too: flipping data-theme calls shell.render(),
+  // replacing the stage mid-capture and mixing themes across pages. Read
+  // synchronously around the click, like the rail/picker checks above.
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const theme = await page.evaluate(() => {
+    const attr = () => document.documentElement.getAttribute('data-theme');
+    const before = attr();
+    document.querySelector('#btn-theme').click();
+    return { before, after: attr() };
+  });
+  expect(theme.after).toBe(theme.before);
+
+  // a second export attempt (double-click path) is refused by the busy flag
+  await page.evaluate(() => ATS.exportPdf());
+
+  // exactly one download arrives, and it is a real PDF
+  await expect.poll(() => downloads.length, { timeout: 120 * 1000 }).toBe(1);
+  const theDownload = downloads[0];
+  expect(theDownload.suggestedFilename()).toMatch(/^Monthly_Council_.*\.pdf$/);
+  const file = await theDownload.path();
+  expect(fs.readFileSync(file).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+
+  // after the export: flag cleared, button restored, still on the same view and period
+  await expect(page.locator('#btn-pdf')).toBeEnabled({ timeout: 10 * 1000 });
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(false);
+  await expect(page.locator('#view-title')).toHaveText('Monthly Council');
+  await expect(periodHead).toHaveText(periodBefore);
+  expect(errors).toEqual([]);
+});
+
 // minimal zip reader: names of all entries from the central directory (no dependency needed)
 function zipEntries(buf) {
   let eocd = -1;

@@ -156,7 +156,9 @@
       const period = K.combinePeriod(cfg.kind, state.keys);
       const all = K.computeAll(data, period, { raid: store.raid });
       const env = { data, raid: store.raid, poap: store.poap, period, all, prefix: cfg.id + "-", state, store,
-        rerender: () => sec.render(), open: (page) => sec.go(page) };
+        // #29: drill-ins and the scorecard mode toggle re-render the section — refused while a PDF export runs (the export loop uses sec.go directly, never these)
+        rerender: () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.render(); },
+        open: (page) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(page); } };
       env.ctx = env;
       const pages = cfg.pages(env);
       if (!state.page || !pages.some((p) => p.id === state.page)) state.page = pages[0].id;
@@ -195,10 +197,12 @@
         rh += `<button data-page="${p.id}" class="${p.id === state.page ? "active" : ""}">${rg ? R.dot(rg) : ""}${ml(p.label)}${p.n ? `<span class="sx-n">${ml(p.n)}</span>` : ""}</button>`;
       });
       rail.innerHTML = rh;
-      rail.querySelectorAll("button").forEach((b) => (b.onclick = () => sec.go(b.dataset.page)));
+      // #29: rail buttons are user navigation — refused while a PDF export runs (sec.go itself stays unguarded; the export loop drives it)
+      rail.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(b.dataset.page); }));
 
       // controls
-      const setKeys = (ks) => { ks = Array.from(new Set(ks)).sort(); if (!ks.length) return; state.keys = ks; state.key = ks[ks.length - 1]; sec.render(); };
+      // #29: setKeys is the choke point for the period tick-boxes and the Latest/Last 3/Last 4/All quick buttons — refused while a PDF export runs, so the selection cannot change mid-export
+      const setKeys = (ks) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } ks = Array.from(new Set(ks)).sort(); if (!ks.length) return; state.keys = ks; state.key = ks[ks.length - 1]; sec.render(); };
       const ms = root.querySelector("#" + env.prefix + "ms"), pop = ms.querySelector(".ms-pop"), btn = ms.querySelector(".ms-btn"), listEl = ms.querySelector(".ms-list");
       if (state.msOpen && state.msScroll) listEl.scrollTop = state.msScroll;
       const toggle = (open) => { state.msOpen = open; pop.hidden = !open; btn.setAttribute("aria-expanded", open ? "true" : "false"); };
@@ -213,7 +217,7 @@
       ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => setKeys(b.dataset.q === "all" ? list : b.dataset.q === "latest" ? list.slice(-1) : list.slice(-(b.dataset.q === "last3" ? 3 : 4)))));
       if (!sec._outside) { sec._outside = true; document.addEventListener("click", () => { if (state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; const b = root.querySelector(".ms-btn"); if (b) b.setAttribute("aria-expanded", "false"); } } }); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; } } }); }
       // previous / next move the whole selection one step (a single pick moves by one)
-      const shift = (dir) => { const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); } };
+      const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); } };
       root.querySelector("#" + env.prefix + "prev").onclick = () => shift(-1);
       root.querySelector("#" + env.prefix + "next").onclick = () => shift(1);
       root.querySelector("#" + env.prefix + "pptx").onclick = () => (ATS.exportPptx ? ATS.exportPptx(cfg.kind, env, pages) : ATS.toast("PowerPoint export not available", "err"));
@@ -237,6 +241,8 @@
     };
 
     sec.step = function (dir) {
+      // #29: keyboard page-stepping is user navigation — refused while a PDF export runs
+      if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
       const env = sec._env; if (!env) return;
       const i = env.pages.findIndex((p) => p.id === state.page), j = i + dir;
       if (j >= 0 && j < env.pages.length) sec.go(env.pages[j].id);
