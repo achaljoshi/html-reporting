@@ -88,7 +88,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
       if (/\.xlsx?$/.test(name)) {
         const wb = window.XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
         if (!T.detect(wb)) throw new Error("This workbook has no Test_Cases and Test_History sheets. Use a file written by Export snapshot, or a Jira CSV/JSON export.");
-        const n = T.adoptSnapshot(T.parse(wb));
+        const n = await T.adoptSnapshot(T.parse(wb));
         ATS.toast(`Loaded ${num(n)} test cases from ${file.name}`, "ok");
       } else {
         const text = await file.text();

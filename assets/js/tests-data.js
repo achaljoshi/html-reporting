@@ -173,7 +173,19 @@
 
   const DB = "ats-tests";
   const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("s"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const persist = () => { if (typeof indexedDB === "undefined") return Promise.resolve(); return idb().then((db) => { db.transaction("s", "readwrite").objectStore("s").put(T.boards, "boards"); }).catch((e) => console.warn("Could not save test data", e)); };
+  let lastSave = Promise.resolve();
+  const persist = () => {
+    if (typeof indexedDB === "undefined") return Promise.resolve();
+    // resolves only when the transaction completes (a put that was merely issued is not durable yet)
+    lastSave = idb().then((db) => new Promise((res, rej) => {
+      const tx = db.transaction("s", "readwrite");
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error || new Error("IndexedDB transaction failed"));
+      tx.onabort = () => rej(tx.error || new Error("IndexedDB transaction was aborted"));
+      tx.objectStore("s").put(T.boards, "boards");
+    })).catch((e) => console.warn("Could not save test data", e));
+    return lastSave;
+  };
   T.restore = async function () {
     try {
       const db = await idb();
@@ -372,6 +384,8 @@
       T.setCases(b.cases, { source: "snapshot", pulledAt: b.pulledAt || null, jql: b.jql, history: b.history });
     });
     T.use(ATS.dash && ATS.dash.get(keep) ? keep : (ATS.dash ? ATS.dash.activeId() : keep));
-    return parsed.total;
+    // resolves to the case total once the boards are durably saved, so the folder-load
+    // path can await it before signalling the load is complete
+    return lastSave.then(() => parsed.total);
   };
 })();
