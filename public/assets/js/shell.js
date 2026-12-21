@@ -116,8 +116,12 @@
     }
     if (res.saveError) ATS.toast(`Loaded ${n} portfolio${n === 1 ? "" : "s"}, but they could not be saved in this browser, so they will not be here next visit — free up storage and load again`, "err");
     else ATS.toast(`Loaded ${n} portfolio${n === 1 ? "" : "s"}: ${res.portfolios.slice(0, 4).join(", ")}${n > 4 ? "…" : ""}`, "ok");
-    if (res.testsSaveError) setTimeout(() => ATS.toast("The test management data in that load could not be saved in this browser, so it will not be here next visit — free up storage and load again", "err"), 1800);
-    if (res.unused && res.unused.length) setTimeout(() => ATS.toast(`${res.unused.length} workbook(s) were not used because another file was chosen for the same portfolio (the most recently saved): ${res.unused.slice(0, 3).join(", ")}${res.unused.length > 3 ? "…" : ""}`), res.testsSaveError ? 3600 : 1800);   // staggered behind the save-error toast when both are queued: ATS.toast is a single element, so the same delay would overwrite the warning unseen
+    // follow-up messages queue a full toast life (2.8s) apart: ATS.toast is a single element,
+    // so anything scheduled sooner would replace a message — above all a save-error warning —
+    // before it has had its full time on screen
+    let toastAt = 2800;
+    if (res.testsSaveError) { setTimeout(() => ATS.toast("The test management data in that load could not be saved in this browser, so it will not be here next visit — free up storage and load again", "err"), toastAt); toastAt += 2800; }
+    if (res.unused && res.unused.length) setTimeout(() => ATS.toast(`${res.unused.length} workbook(s) were not used because another file was chosen for the same portfolio (the most recently saved): ${res.unused.slice(0, 3).join(", ")}${res.unused.length > 3 ? "…" : ""}`), toastAt);
   };
 
   // ------------------------------------------------------------------ boot

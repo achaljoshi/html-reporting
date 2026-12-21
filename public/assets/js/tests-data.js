@@ -386,6 +386,7 @@
   // Dashboard definitions in it are added as shared ones (they never replace a dashboard you edited yourself).
   T.adoptSnapshot = function (parsed) {
     const keep = T.boardId;
+    const saveBefore = lastSave;
     if (ATS.dash) ATS.dash.importDefs(parsed.boards.filter((b) => b.def).map((b) => Object.assign({}, b.def, { id: b.id })), "shared");
     parsed.boards.forEach((b) => {
       if (ATS.dash && !ATS.dash.get(b.id)) ATS.dash.importDefs([{ id: b.id, name: b.name || b.id }], "shared");
@@ -396,7 +397,9 @@
     T.use(ATS.dash && ATS.dash.get(keep) ? keep : (ATS.dash ? ATS.dash.activeId() : keep));
     // resolves to the case total once the boards are durably saved, so the folder-load
     // path can await it before signalling the load is complete; rejects if that save
-    // fails, so the load path can warn instead of claiming success
-    return lastSave.then(() => parsed.total);
+    // fails, so the load path can warn instead of claiming success. With no boards no
+    // setCases ran and lastSave is still an earlier save's promise: resolve at once
+    // rather than reporting that save's outcome (e.g. its failure) as this snapshot's
+    return lastSave === saveBefore ? Promise.resolve(parsed.total) : lastSave.then(() => parsed.total);
   };
 })();

@@ -217,6 +217,53 @@ test('loadPersisted discards a current-version record whose order is empty, miss
   }
 });
 
+test('adoptSnapshot with no boards resolves instead of inheriting an earlier failed save', async () => {
+  const fake = makeFakeIdb();
+  global.indexedDB = fake;
+  try {
+    const T = ATS.tests;
+    fake.auto = true;
+    fake.failNext = true;
+    const snap = { boards: [{ id: 'all', name: 'All', cases: [], history: [], pulledAt: null, jql: '' }], total: 0 };
+    await assert.rejects(T.adoptSnapshot(snap), /fake transaction failure/, 'the earlier save really did fail');
+    // an empty snapshot starts no save of its own, so it must not report that stale failure
+    assert.equal(await T.adoptSnapshot({ boards: [], total: 0 }), 0, 'an empty snapshot resolves to its own total');
+    assert.equal(T.savePending(), false, 'no save is pending after an empty snapshot');
+  } finally {
+    delete global.indexedDB;
+  }
+});
+
+test('loadPersisted clears and flags a present record that is not a shaped object, and stays silent on a genuine version change', async () => {
+  const fake = makeFakeIdb();
+  global.indexedDB = fake;
+  try {
+    fake.auto = true;
+    const damaged = {
+      'a stored string': 'x',
+      'a stored number': 123,
+      'ver as a string': { ver: String(ATS.VER), order: 'x', portfolios: {}, current: null, meta: { source: 'folder', files: [] } },
+    };
+    for (const [name, record] of Object.entries(damaged)) {
+      ATS.damagedSaveCleared = false;
+      fake.stores.set('data', new Map([['program', record]]));
+      const ok = await ATS.loadPersisted();
+      assert.equal(ok, false, name + ': the record is not restored');
+      assert.equal(ATS.damagedSaveCleared, true, name + ': the recovery is flagged so the shell can show its message');
+      assert.equal(fake.stores.get('data').has('program'), false, name + ': the record is cleared, not left in the store');
+    }
+    // a genuine version change is not damage: start empty and silent, record left alone
+    ATS.damagedSaveCleared = false;
+    fake.stores.set('data', new Map([['program', { ver: ATS.VER + 1, order: ['Alpha'], portfolios: {}, current: null, meta: { source: 'folder', files: [] } }]]));
+    assert.equal(await ATS.loadPersisted(), false, 'a newer-version record is not restored');
+    assert.equal(ATS.damagedSaveCleared, false, 'a version change raises no recovery flag');
+    assert.equal(fake.stores.get('data').has('program'), true, 'a version-change record is left in place');
+  } finally {
+    ATS.damagedSaveCleared = false;
+    delete global.indexedDB;
+  }
+});
+
 test('loadPersisted discards a corrupt record, flags the recovery and starts empty', async () => {
   const fake = makeFakeIdb();
   global.indexedDB = fake;

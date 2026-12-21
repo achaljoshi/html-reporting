@@ -356,7 +356,8 @@
   ATS.loadPersisted = async function () {
     try {
       const p = await idbOp("data", "readonly", (s) => s.get("program"));
-      if (!p || p.ver !== ATS.VER) return false;   // no record, or one from another app version: start empty, silently — every other present record goes through the shape validator below
+      if (!p) return false;   // no record: start empty, silently
+      if (typeof p.ver === "number" && p.ver !== ATS.VER) return false;   // a genuine version change: start empty, silently — any other present record (a stored string or number, a ver of the wrong type) is damage, not a version, so it goes through the shape validator below and is cleared with the recovery flagged
       if (p.meta && p.meta.source === "sample") { await ATS.clearPersisted(); return false; }   // demo data saved by an older version of the app: start empty
       if (!validPersisted(p)) {
         // damaged beyond trust: discard it (the workbooks on disk are the source of truth),
