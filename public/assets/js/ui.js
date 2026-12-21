@@ -25,6 +25,18 @@
   // attachment chip for a record (pictures / Outlook emails placed on its row in Excel); "" when it has none
   U.att = (rec, label) => (ATS.att && ATS.att.chipFor ? ATS.att.chipFor(rec, label) : "");
 
+  // Modal focus trap for a Tab keydown inside `container`: keep Tab cycling within it (focusables recomputed
+  // per press — dialogs re-render). Shared by the attachment viewer and the help modal (#34).
+  U.trapTab = function (e, container) {
+    if (!container) return;
+    const focusables = Array.from(container.querySelectorAll('button, a[href], input, select, textarea, iframe, [tabindex]'))
+      .filter((x) => !x.disabled && x.getAttribute("tabindex") !== "-1" && (x.offsetParent !== null || x.getClientRects().length));
+    if (!focusables.length) { e.preventDefault(); return; }
+    const first = focusables[0], last = focusables[focusables.length - 1], active = document.activeElement;
+    if (e.shiftKey && (active === first || !container.contains(active))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (active === last || !container.contains(active))) { e.preventDefault(); first.focus(); }
+  };
+
   U.ml = ATS.dom.ml;
 
   // Escape-by-default: U.stat values, U.slide sub/foot and U.table cells are escaped unless wrapped

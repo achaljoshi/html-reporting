@@ -68,12 +68,18 @@
   // ---------------------------------------------------------------- viewer
   let V = null; // state: { stack:[{items, i, label, title}], zoom:{...}, mode }
   const el = () => document.getElementById("att-viewer");
+  // The ONLY script allowed inside the email frame is this Escape bridge (#34): keystrokes inside the sandboxed
+  // frame never reach the parent document, so the bridge forwards Escape by postMessage. The frame's CSP pins it
+  // by SHA-256 (script-src admits no other script and no 'unsafe-inline'). If you edit BRIDGE, recompute
+  // BRIDGE_HASH:  printf '%s' '<bridge text>' | openssl dgst -sha256 -binary | base64
+  const BRIDGE = 'document.addEventListener("keydown",function(e){if(e.key==="Escape")parent.postMessage("ats-viewer-escape","*")});';
+  const BRIDGE_HASH = "G6gAAhICeA+VIX7uNf7x8PtT4N6CTxwZWMSpEl70TA8=";
 
   function ensure() {
     if (el()) return el();
     const d = document.createElement("div");
     d.id = "att-viewer"; d.className = "att-viewer"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-label", "Attachment viewer");
-    d.innerHTML = '<div class="att-back" data-close></div><div class="att-panel"><aside class="att-rail"></aside><section class="att-main"></section></div>';
+    d.innerHTML = '<div class="att-back" data-close></div><div class="att-panel"><aside class="att-rail"></aside><section class="att-main"></section><div class="vh att-live" aria-live="polite"></div></div>';
     document.body.appendChild(d);
     d.addEventListener("click", (e) => {
       if (e.target.closest("[data-close]")) return close();
@@ -94,15 +100,7 @@
     d.addEventListener("dblclick", (e) => { if (e.target.closest(".att-stage-img")) zoom(V.z.s > 1.05 ? "fit" : "100"); });
     document.addEventListener("keydown", (e) => {
       if (!V || !el() || !el().classList.contains("open")) return;
-      if (e.key === "Tab") {
-        // modal focus trap: keep Tab cycling inside the viewer (recomputed per press — render() rebuilds the DOM)
-        const focusables = Array.from(el().querySelectorAll('button, a[href], input, select, textarea, iframe, [tabindex]'))
-          .filter((x) => !x.disabled && x.getAttribute("tabindex") !== "-1" && (x.offsetParent !== null || x.getClientRects().length));
-        if (!focusables.length) { e.preventDefault(); return; }
-        const first = focusables[0], last = focusables[focusables.length - 1], active = document.activeElement;
-        if (e.shiftKey && (active === first || !el().contains(active))) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && (active === last || !el().contains(active))) { e.preventDefault(); first.focus(); }
-      }
+      if (e.key === "Tab") ATS.ui.trapTab(e, el()); // modal focus trap (shared helper — render() rebuilds the DOM)
       else if (e.key === "Escape") { e.stopPropagation(); V.stack.length > 1 ? (V.stack.pop(), render()) : close(); }
       else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); step(1); }
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); step(-1); }
@@ -111,6 +109,14 @@
       else if (e.key === "0") zoom("fit");
       else if (e.key === "g" || e.key === "G") { V.grid = !V.grid; render(); }
     }, true);
+    window.addEventListener("message", (e) => {
+      // Escape pressed while focus was inside the email iframe: the frame's bridge script forwards it here.
+      // Act only on our exact message, only from the viewer's own mail frame, only while the viewer is open.
+      if (e.data !== "ats-viewer-escape" || !V || !el() || !el().classList.contains("open")) return;
+      const f = el().querySelector("iframe.att-mail-frame");
+      if (!f || e.source !== f.contentWindow) return;
+      V.stack.length > 1 ? (V.stack.pop(), render()) : close();
+    });
     return d;
   }
 
@@ -203,11 +209,13 @@
       return `<span class="att-file">${a.b64 && isImg ? `<img src="data:${A.safeMime(a.mime)};base64,${a.b64}" alt="">` : `<i>${a.embeddedMsg ? ICON.mail : ICON.file}</i>`}<button type="button" data-nest="${real}" title="Open">${esc(a.name)}</button><small>${a.size ? bytes(a.size) : ""}</small>${a.b64 ? `<button type="button" class="att-mini" data-dl="att" data-i="${real}" title="Download">${ICON.dl}</button>` : ""}</span>`;
     }).join("");
     const tab = V.tab || "message";
-    // the message HTML is untrusted: no scripts (sandbox without allow-scripts), no network (CSP), links open in a new tab
-    const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>body{font:14px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#1d2433;margin:16px;word-wrap:break-word}img{max-width:100%;height:auto}blockquote{border-left:3px solid #dfe3ea;margin-left:0;padding-left:12px;color:#475467}table{max-width:100%}</style>`;
+    // the message HTML is untrusted: the sandbox never grants allow-same-origin (opaque origin) and the CSP allows
+    // no network and exactly one script — the app's own Escape bridge, pinned by SHA-256 hash (see BRIDGE above);
+    // email scripts, inline handlers and javascript: URLs all stay blocked. Links open in a new tab.
+    const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${BRIDGE_HASH}'; img-src data:; style-src 'unsafe-inline'; font-src data:"><base target="_blank"><style>body{font:14px/1.5 -apple-system,Segoe UI,Arial,sans-serif;color:#1d2433;margin:16px;word-wrap:break-word}img{max-width:100%;height:auto}blockquote{border-left:3px solid #dfe3ea;margin-left:0;padding-left:12px;color:#475467}table{max-width:100%}</style><script>${BRIDGE}</script>`;
     const html = m.bodyHtml ? "<!doctype html>" + head + m.bodyHtml : "";
     const body = tab === "message"
-      ? (html ? `<iframe class="att-mail-frame" sandbox="allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" srcdoc="${esc(html)}" title="Email body"></iframe><div class="att-note">Scripts and remote images are blocked for safety.</div>` : `<pre class="att-mail-text">${esc(m.bodyText || "(this email has no body)")}</pre>`)
+      ? (html ? `<iframe class="att-mail-frame" sandbox="allow-popups allow-popups-to-escape-sandbox allow-scripts" referrerpolicy="no-referrer" srcdoc="${esc(html)}" title="Email body"></iframe><div class="att-note">Scripts and remote images are blocked for safety.</div>` : `<pre class="att-mail-text">${esc(m.bodyText || "(this email has no body)")}</pre>`)
       : tab === "text" ? `<pre class="att-mail-text">${esc(m.bodyText || "(no plain-text version stored — see the Message tab)")}</pre>`
       : `<pre class="att-mail-text">${esc(m.headers || "(no transport headers stored)")}</pre>`;
     return `<div class="att-mail"><div class="att-mail-head"><span class="att-avatar" style="background:hsl(${hu} 55% 42%)">${esc(initials(from.name || from.email))}</span><div class="att-mail-hd"><h3>${esc(m.subject || "(no subject)")}</h3><div class="att-line"><span>From</span><em title="${esc(from.email)}">${esc(person(from) || "unknown sender")}</em><small>${esc(when(m.date))}</small></div>${chips(m.to, "To")}${chips(m.cc, "Cc")}</div><div class="att-mail-act"><button type="button" class="att-btn" data-dl="eml" title="Open in any mail app (Outlook, Apple Mail, Thunderbird)">Save as .eml</button></div></div>${atts ? `<div class="att-files">${atts}</div>` : ""}<div class="att-tabs"><button type="button" data-tab="message" class="${tab === "message" ? "is-on" : ""}">Message</button><button type="button" data-tab="text" class="${tab === "text" ? "is-on" : ""}">Plain text</button><button type="button" data-tab="headers" class="${tab === "headers" ? "is-on" : ""}">Details</button></div><div class="att-mail-body">${body}</div></div>`;
@@ -226,6 +234,13 @@
     const p = root.querySelector(".att-prev"), n = root.querySelector(".att-next");
     if (p) { p.onclick = () => step(-1); n.onclick = () => step(1); }
     if (k === "image" && !V.grid) applyZoom();
+    // announce the current item to screen readers — only when it actually changes (zoom/tab re-renders stay silent)
+    const c = cur(), annKey = V.stack.length + ":" + c.i + ":" + it.id;
+    if (V._announced !== annKey) {
+      V._announced = annKey;
+      const live = root.querySelector(".att-live");
+      if (live) live.textContent = "Item " + (c.i + 1) + " of " + c.items.length + ": " + (k === "msg" && it.email && it.email.subject ? it.email.subject : it.name);
+    }
   }
 
   // problems to show on the Data Quality page
