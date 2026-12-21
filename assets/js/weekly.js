@@ -25,8 +25,8 @@
       else if (t.blocked) watch.push(`${N.int(t.blocked)} test cases remain blocked.`);
     }
     const raised = data.defects.filter((d) => inRange(d.raised, period.start, period.end));
-    const resolved = data.defects.filter((d) => inRange(d.resolved, period.start, period.end) && d.status !== "Rejected");
-    const open = data.defects.filter((d) => d.raised <= all.asOf && d.status !== "Rejected" && !(d.resolved && d.resolved <= all.asOf));
+    const resolved = data.defects.filter((d) => inRange(d.resolved, period.start, period.end) && !K.isExcluded(d));
+    const open = data.defects.filter((d) => d.raised <= all.asOf && !K.isExcluded(d) && !(d.resolved && d.resolved <= all.asOf));
     if (resolved.length) good.push(`${N.plural(resolved.length, "defect")} resolved: ${resolved.map((d) => d.id).join(", ")}.`);
     if (raised.length) watch.push(`${N.plural(raised.length, "new defect")} raised: ${raised.map((d) => `${d.id} (${d.priority.split(" ")[0]})`).join(", ")}.`);
     if (open.length) watch.push(`${open.length} defect${open.length > 1 ? "s" : ""} open (${open.filter((d) => d.priority === "P1 High").length} High) — oldest: ${open.slice().sort((a, b) => (a.raised < b.raised ? -1 : 1))[0].id}.`);
@@ -97,7 +97,7 @@
     const series = K.weeklySeries(env.data, env.period.end, 12, { raid: env.raid });
     const lab = series.map((s) => D.fmt(s.we, false));
     const g = (key, fn) => series.map((s) => { const r = s.res.byKey[key]; return r && !r.empty ? fn(r) : null; });
-    const openDefects = series.map((s) => env.data.defects.filter((d) => d.raised <= s.we && d.status !== "Rejected" && !(d.resolved && d.resolved <= s.we)).length);
+    const openDefects = series.map((s) => env.data.defects.filter((d) => d.raised <= s.we && !K.isExcluded(d) && !(d.resolved && d.resolved <= s.we)).length);
     const cards = [
       ["tr-exec", "Test execution", "cumulative"], ["tr-cov", "Risk based coverage", "%"], ["tr-env", "Environment availability", "%"],
       ["tr-def", "Open defects", "count"], ["tr-res", "Resources", "FTE"], ["tr-spend", "Spend vs forecast", "£"],

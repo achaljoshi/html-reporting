@@ -9,6 +9,9 @@
   const K = (ATS.kpi = ATS.kpi || {});
 
   K.PRIORITIES = ["P1 High", "P2 Medium", "P3 Low"];
+  // Defects closed without a fix — rejected after investigation, or cancelled (duplicate / won't-fix) —
+  // never count as open anywhere; every open-count filter goes through this one helper.
+  K.isExcluded = (d) => d.status === "Rejected" || d.status === "Cancelled";
   K.KPI_META = [
     { key: "coverage", name: "Risk Based Coverage", cadence: "Monthly", group: "Monthly" },
     { key: "leakage", name: "Production Defect Leakage", cadence: "Quarterly", group: "Quarterly" },
@@ -69,6 +72,8 @@
     const s = N.str(v).toLowerCase();
     if (!s) return "";
     if (s.startsWith("reject")) return "Rejected";
+    if (s.startsWith("cancel") || s.startsWith("duplicat")) return "Cancelled";
+    if (s.replace(/[^a-z]/g, "") === "wontfix") return "Cancelled"; // "Won't Fix", "Wont Fix", "Wontfix"
     if (s.startsWith("clos")) return "Closed";
     if (s.startsWith("resol")) return "Resolved";
     if (/re.?open/.test(s)) return "Re-Open";
@@ -80,7 +85,7 @@
   function normTsrStatus(v) {
     const s = N.str(v).toLowerCase();
     if (!s) return "Open";
-    if (s.startsWith("withdraw")) return "Withdrawn";
+    if (s.startsWith("withdraw") || s.startsWith("cancel")) return "Withdrawn";
     if (s.startsWith("open")) return "Open";
     if (s.startsWith("return")) return "Returned";
     if (s.startsWith("clos")) return "Closed";
@@ -90,18 +95,28 @@
   function normResStatus(v) {
     const s = N.str(v).toLowerCase();
     if (!s) return "Active";
-    if (s.startsWith("left") || s === "leaver") return "Left";
+    if (s.startsWith("left") || s === "leaver" || s.startsWith("resign")) return "Left";
+    if (s.startsWith("inactiv")) return "Inactive";
     if (s.startsWith("plan")) return "Planned";
     if (s.startsWith("activ")) return "Active";
     return N.str(v);
   }
   const yes = (v) => /^(y|yes|true|1)$/i.test(N.str(v));
-  // "Pre-Production" and "Prod-like" are testing environments, not production leakage:
-  // the exclusions must be tested before the production word match ("pre-production" contains "production").
+  // Found In dominates: it says where the defect was actually found, so Test Type is only a
+  // fallback for rows where Found In is blank (a Production Test Type must not turn a defect
+  // found in SIT into production leakage, nor the other way round).
+  // "Pre-Production", "Non-production" and "Prod-like" are testing environments, not production
+  // leakage: the exclusions must be tested before the production word match
+  // ("pre-production" and "non-production" both contain "production").
   function foundInOf(found, type) {
-    const s = (N.str(found) + " " + N.str(type)).toLowerCase();
-    if (/pre[- ]?prod|prod(?:uction)?[- ]?like/.test(s)) return "Testing";
-    return /\b(production|prod|live)\b/.test(s) ? "Production" : "Testing";
+    const classify = (v) => {
+      const s = N.str(v).toLowerCase();
+      if (!s) return null;
+      if (/non[- ]?prod|pre[- ]?prod|prod(?:uction)?[- ]?like/.test(s)) return "Testing";
+      return /\b(production|prod|live)\b/.test(s) ? "Production" : "Testing";
+    };
+    const f = classify(found);
+    return f != null ? f : classify(type) || "Testing";
   }
 
   function readConfig(wb) {
@@ -403,7 +418,7 @@
     const inPer = all.filter((d) => d.raised >= p.start);
     if (!all.length) return empty("dde", "No defects raised", { detail: { empty: true } });
     const th = data.th, r = base("dde", p);
-    const valid = all.filter((d) => d.status !== "Rejected");
+    const valid = all.filter((d) => !K.isExcluded(d));
     const ft = valid.filter((d) => d.foundIn === "Testing").length, fp = valid.filter((d) => d.foundIn === "Production").length;
     const dde = ft + fp > 0 ? ft / (ft + fp) : null;
     const byPri = K.PRIORITIES.map((pri) => {
@@ -436,7 +451,7 @@
 
   function agingList(data, p, asOf) {
     const hols = holSet(data);
-    return data.defects.filter((d) => d.raised <= asOf && d.status !== "Rejected").map((d) => {
+    return data.defects.filter((d) => d.raised <= asOf && !K.isExcluded(d)).map((d) => {
       const done = d.resolved && d.resolved <= asOf;
       const end = done ? d.resolved : asOf;
       let days = D.networkdays(d.raised, end, hols);
@@ -474,7 +489,7 @@
     const q = D.quartersOf ? D.quartersOf(p.end) : D.quarterOf(p.end);
     const qEnd = D.minIso(q.end, p.end);
     const inProd = data.config.goLive && data.config.goLive <= p.end;
-    const prod = data.defects.filter((d) => d.foundIn === "Production" && d.raised >= q.start && d.raised <= qEnd && d.status !== "Rejected");
+    const prod = data.defects.filter((d) => d.foundIn === "Production" && d.raised >= q.start && d.raised <= qEnd && !K.isExcluded(d));
     const c = K.PRIORITIES.map((pri) => ofP(prod, pri).length);
     // a production defect whose Priority could not be read as P1/P2/P3 (blank or free text) falls in no band:
     // it still counts towards the total, is reported as unbanded, and leakage cannot be Green while any exist
@@ -651,7 +666,7 @@
     r.autoRag = r.rag = ratio == null ? "Grey" : ratio >= 1 ? "Green" : ratio >= th.resAmber ? "Amber" : "Red";
     r.position = `${s.resAct} of ${s.resPlan} FTE in place`;
     r.metric = { value: ratio, text: pctS(ratio), label: "Resourced vs plan", better: "up", fmt: "pct" };
-    const roster = data.resourcing.filter((x) => x.status !== "Left" && (!x.start || x.start <= p.end) && (!x.end || x.end >= p.end) && x.status !== "Planned");
+    const roster = data.resourcing.filter((x) => x.status !== "Left" && x.status !== "Inactive" && (!x.start || x.start <= p.end) && (!x.end || x.end >= p.end) && x.status !== "Planned");
     const orgs = {}; roster.forEach((x) => { orgs[x.org || "Unassigned"] = (orgs[x.org || "Unassigned"] || 0) + (x.alloc == null ? 1 : x.alloc); });
     r.detail = { asOf: p.end, plan: s.resPlan, act: s.resAct, ratio, roster, orgs, series: data.snapshots.filter((x) => x.weekEnding <= p.end && x.resPlan != null).map((x) => ({ we: x.weekEnding, plan: x.resPlan, act: x.resAct })), planned: data.resourcing.filter((x) => x.status === "Planned") };
     r.highlights.push(`${s.resAct} of ${s.resPlan} planned FTE are in place (${pctS(ratio)}).`);
@@ -864,7 +879,7 @@
     today = today || D.todayIso();
     const w = (data.warnings || []).slice();
     data.defects.forEach((d) => {
-      if (d.foundIn === "Production" && d.status !== "Rejected" && !K.PRIORITIES.includes(d.priority)) w.push({ sheet: "Defect_Log", msg: `${d.id}: Priority ${d.priority ? `"${d.priority}"` : "is blank"} — not a recognised P1/P2/P3 value, so this production defect is unbanded in Production Defect Leakage for the quarter it was raised in (which cannot show Green while it is unbanded).` });
+      if (d.foundIn === "Production" && !K.isExcluded(d) && !K.PRIORITIES.includes(d.priority)) w.push({ sheet: "Defect_Log", msg: `${d.id}: Priority ${d.priority ? `"${d.priority}"` : "is blank"} — not a recognised P1/P2/P3 value, so this production defect is unbanded in Production Defect Leakage for the quarter it was raised in (which cannot show Green while it is unbanded).` });
       if ((d.status === "Closed" || d.status === "Resolved") && !d.resolved) w.push({ sheet: "Defect_Log", msg: `${d.id} is ${d.status} but has no Resolved Date — aging cannot be measured.` });
       if (d.resolved && d.resolved < d.raised) w.push({ sheet: "Defect_Log", msg: `${d.id}: Resolved Date is before Raised Date.` });
       if (d.resolved && (d.status === "Open" || d.status === "Re-Open" || d.status === "In Progress")) w.push({ sheet: "Defect_Log", msg: `${d.id} has a Resolved Date but status is ${d.status}.` });

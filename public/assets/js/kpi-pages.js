@@ -288,11 +288,11 @@
       draw(root) {
         const $ = (sel) => root.querySelector(sel), tbl = $("#" + p + "rs-tbl"), count = $("#" + p + "rs-count"), box = $("#" + p + "rs-filters");
         let mix = null;
-        const mixOf = (list) => { const o = {}; list.filter((x) => x.status !== "Planned" && x.status !== "Left").forEach((x) => { const k = x.org || "Unassigned"; o[k] = (o[k] || 0) + (x.alloc == null ? 1 : x.alloc); }); return o; };
+        const mixOf = (list) => { const o = {}; list.filter((x) => x.status !== "Planned" && x.status !== "Left" && x.status !== "Inactive").forEach((x) => { const k = x.org || "Unassigned"; o[k] = (o[k] || 0) + (x.alloc == null ? 1 : x.alloc); }); return o; };
         const paint = () => {
           const list = ATS.resourceFilter.apply(all, RF, d.asOf), on = !!(RF.q || RF.org.length || RF.status.length || RF.role || RF.alloc || RF.timing);
           tbl.innerHTML = U.table(head, list.map(rowHtml), { wrap: true });
-          const fte = N.round1(list.filter((x) => x.status !== "Planned" && x.status !== "Left").reduce((t, x) => t + (x.alloc == null ? 1 : x.alloc), 0));
+          const fte = N.round1(list.filter((x) => x.status !== "Planned" && x.status !== "Left" && x.status !== "Inactive").reduce((t, x) => t + (x.alloc == null ? 1 : x.alloc), 0));
           count.innerHTML = `Showing <b>${list.length}</b> of ${all.length} ${all.length === 1 ? "person" : "people"}${list.length ? ` · ${fte} FTE in place` : ""}`;
           box.querySelectorAll("[data-rs]").forEach((b) => { const k = b.dataset.rs, v = b.dataset.v, onb = RF[k].includes(v); b.classList.toggle("on", onb); b.setAttribute("aria-pressed", onb ? "true" : "false"); });
           box.querySelector("[data-rs-clear]").hidden = !on;
