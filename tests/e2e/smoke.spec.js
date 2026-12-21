@@ -153,6 +153,32 @@ test('PDF export locks navigation, period stepping and re-entry until it finishe
   expect(picker.after).toBe(picker.before);
   expect(picker.after).toBe(periodBefore);
 
+  // Load/Refresh is refused too: shell.load is the choke point for the sidebar
+  // Load/Refresh buttons, the council data-load buttons and the Settings load
+  // action — replacing the data re-renders the stage mid-capture. ATS.resync is
+  // stubbed so a pre-fix click cannot open the folder picker; the stub runs
+  // synchronously inside shell.load, so the count read in the same turn is exact.
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const refresh = await page.evaluate(() => {
+    window.__resyncCalls = 0;
+    ATS.resync = async () => { window.__resyncCalls += 1; return { cancelled: true }; };
+    document.querySelector('#btn-refresh-program').click();
+    return window.__resyncCalls;
+  });
+  expect(refresh).toBe(0);
+
+  // the theme toggle is refused too: flipping data-theme calls shell.render(),
+  // replacing the stage mid-capture and mixing themes across pages. Read
+  // synchronously around the click, like the rail/picker checks above.
+  expect(await page.evaluate(() => ATS.pdfExporting())).toBe(true);
+  const theme = await page.evaluate(() => {
+    const attr = () => document.documentElement.getAttribute('data-theme');
+    const before = attr();
+    document.querySelector('#btn-theme').click();
+    return { before, after: attr() };
+  });
+  expect(theme.after).toBe(theme.before);
+
   // a second export attempt (double-click path) is refused by the busy flag
   await page.evaluate(() => ATS.exportPdf());
 

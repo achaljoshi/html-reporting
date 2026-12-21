@@ -98,6 +98,8 @@
     return report.map((r) => `${r.kind === "ignored" ? "–" : r.kind === "error" ? "✗" : "✓"} ${r.dir ? r.dir + "/" : ""}${r.name}${r.note ? " — " + r.note : ""}`).join("\n");
   }
   shell.load = async function (kind) {
+    // #29: loading/replacing data re-renders the section mid-export — refuse (covers sidebar Load/Refresh, council data-load and Settings load)
+    if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
     ATS.toast("Reading workbooks…");
     const res = kind === "files" ? await ATS.pickFiles() : kind === "refresh" ? await ATS.resync() : await ATS.pickFolder();
     if (res.cancelled) return;
@@ -117,7 +119,11 @@
     $("#btn-load-program").onclick = () => shell.load("folder");
     $("#btn-refresh-program").onclick = () => shell.load("refresh");
     const themeLabel = () => { const l = $("#theme-label"), b = $("#btn-theme"); if (!l || !b) return; const dark = ATS.theme.effective() === "dark"; l.textContent = dark ? "Light mode" : "Dark mode"; b.title = dark ? "Switch to light" : "Switch to dark"; b.classList.toggle("is-dark", dark); };
-    const tb = $("#btn-theme"); if (tb) tb.onclick = () => ATS.theme.toggle();
+    const tb = $("#btn-theme"); if (tb) tb.onclick = () => {
+      // #29: flipping the theme re-renders the section mid-export — refuse
+      if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
+      ATS.theme.toggle();
+    };
     ATS.on("theme", themeLabel); themeLabel();
     $("#portfolio-select").onchange = (e) => {
       // #29: switching portfolio re-renders the section mid-export — refuse and restore the picker
