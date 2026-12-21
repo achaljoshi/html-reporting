@@ -480,9 +480,10 @@
       }
     }
     // ignore empty blank templates when a real workbook of the same kind exists anywhere
-    if (snaps.length) { snaps.sort((a, b) => (b.f.lastModified || 0) - (a.f.lastModified || 0)); await ATS.tests.adoptSnapshot(snaps[0].parsed); }   // the newest snapshot file wins; awaited so its save is durable too
+    let testsSaveError = null;
+    if (snaps.length) { snaps.sort((a, b) => (b.f.lastModified || 0) - (a.f.lastModified || 0)); try { await ATS.tests.adoptSnapshot(snaps[0].parsed); } catch (e) { console.warn("Could not persist test data", e); testsSaveError = String((e && e.message) || e); } }   // the newest snapshot file wins; awaited so its save is durable too — a failed save is surfaced like the core saveError, not swallowed
     const groups = ATS.groupPortfolios(items);
-    if (!groups.length) return snaps.length ? { ok: true, report, unused: [], portfolios: [], tests: true } : { ok: false, report };
+    if (!groups.length) return snaps.length ? { ok: true, report, unused: [], portfolios: [], tests: true, testsSaveError } : { ok: false, report };
     let list = groups;
     if (opts.merge && ATS.store.order.length && ATS.store.meta.source !== "sample") { // (demo data is never merged with real files)
       // "choose files": merge into what is already loaded (replace same-named portfolios, keep the rest)
@@ -498,8 +499,8 @@
     applyPortfolios(list, { source: "folder", label: label || "", loadedAt: new Date().toISOString(), files: files2 });
     ATS.damagedSaveCleared = false;
     ATS.emit("data");   // render first; only then wait for the save, so the "Loaded" signal means the data is durable
-    try { await persist(); } catch (e) { console.warn("Could not persist dataset", e); return { ok: true, report, unused, portfolios: groups.map((g) => g.name), saveError: String((e && e.message) || e) }; }
-    return { ok: true, report, unused, portfolios: groups.map((g) => g.name) };
+    try { await persist(); } catch (e) { console.warn("Could not persist dataset", e); return { ok: true, report, unused, portfolios: groups.map((g) => g.name), saveError: String((e && e.message) || e), testsSaveError }; }
+    return { ok: true, report, unused, portfolios: groups.map((g) => g.name), testsSaveError };
   };
 
   // ---- directory handles (Chrome/Edge): remembered so "Refresh" needs no re-pick ----

@@ -164,6 +164,35 @@ test('queued persists land in call order: the last save wins, promises resolve i
   }
 });
 
+test('test-data saves expose a pending flag and reject to awaiters on transaction failure', async () => {
+  const fake = makeFakeIdb();
+  global.indexedDB = fake;
+  try {
+    const T = ATS.tests;
+    assert.equal(typeof T.savePending, 'function', 'ATS.tests.savePending is exposed');
+    assert.equal(T.savePending(), false, 'no test-data save in flight initially');
+    const snap = { boards: [{ id: 'all', name: 'All', cases: [], history: [], pulledAt: null, jql: '' }], total: 0 };
+
+    // pending while the transaction is open; adoptSnapshot resolves once it lands
+    fake.auto = false;
+    const adopted = T.adoptSnapshot(snap);
+    await tick(); await tick();
+    assert.equal(T.savePending(), true, 'a test-data save is pending while its transaction is open');
+    fake.flush();
+    assert.equal(await adopted, 0, 'adoptSnapshot resolves to the case total once the save lands');
+    assert.equal(T.savePending(), false, 'pending flag clears when the transaction completes');
+
+    // a failed transaction rejects through adoptSnapshot instead of being swallowed,
+    // so the folder-load path can warn that the boards will not be there next visit
+    fake.auto = true;
+    fake.failNext = true;
+    await assert.rejects(T.adoptSnapshot(snap), /fake transaction failure/, 'a failed test-data save rejects to its awaiter');
+    assert.equal(T.savePending(), false, 'pending flag clears after a failure too');
+  } finally {
+    delete global.indexedDB;
+  }
+});
+
 test('loadPersisted discards a corrupt record, flags the recovery and starts empty', async () => {
   const fake = makeFakeIdb();
   global.indexedDB = fake;
