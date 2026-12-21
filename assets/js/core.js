@@ -276,7 +276,7 @@
     const st = ATS.store, p = st.portfolios[name];
     if (!p) return false;
     st.current = name; st.kpi = p.kpi || null; st.poap = p.poap || null; st.raid = p.raid || null;
-    if (!silent) { persist(); ATS.emit("portfolio", name); }
+    if (!silent) { persist().catch((e) => console.warn("Could not persist dataset", e)); ATS.emit("portfolio", name); }
     return true;
   };
   function applyPortfolios(list, meta) {
@@ -299,25 +299,83 @@
       r.onerror = () => rej(r.error);
     });
   }
+  // One operation per transaction, settled only when the transaction itself settles:
+  // a request that has been issued is not durable until tx.oncomplete, and a quota/abort
+  // failure surfaces as a rejection instead of vanishing.
+  function idbOp(store, mode, op) {
+    return idb().then((db) => new Promise((res, rej) => {
+      const tx = db.transaction(store, mode);
+      let req = null;
+      tx.oncomplete = () => res(req ? req.result : undefined);
+      tx.onerror = () => rej(tx.error || new Error("IndexedDB transaction failed"));
+      tx.onabort = () => rej(tx.error || new Error("IndexedDB transaction was aborted"));
+      try { req = op(tx.objectStore(store)) || null; } catch (e) { rej(e); }
+    }));
+  }
+  // Saves are serialised through a one-deep queue so overlapping saves (folder load,
+  // portfolio switch) land in call order; ATS.savePending() is true while any is in flight.
+  let saveChain = Promise.resolve(), savesInFlight = 0;
   function persist() {
     const st = ATS.store;
     const payload = { ver: ATS.VER, portfolios: st.portfolios, order: st.order, current: st.current, meta: st.meta };
-    idb().then((db) => { db.transaction("data", "readwrite").objectStore("data").put(payload, "program"); }).catch((e) => console.warn("Could not persist dataset", e));
+    if (typeof indexedDB === "undefined") return Promise.resolve();
+    savesInFlight++;
+    const run = saveChain.then(() => idbOp("data", "readwrite", (s) => s.put(payload, "program")));
+    saveChain = run.catch(() => {});
+    return run.then(() => { savesInFlight--; }, (e) => { savesInFlight--; throw e; });
   }
+  ATS.persist = persist;
+  ATS.savePending = () => savesInFlight > 0;
+
+  // ---- shape validation for the persisted payload: the record is a cache of the parsed
+  // store, so anything that does not match the parse shapes is damage, not data.
+  const isObj = (x) => x != null && typeof x === "object" && !Array.isArray(x);
+  const KPI_ARRAYS = ["snapshots", "topicProgress", "defects", "tsrs", "milestones", "readiness", "commentary", "updates", "resourcing", "demand", "lessons", "holidays"];
+  function validPersisted(p) {
+    if (!isObj(p)) return false;
+    if (!Array.isArray(p.order) || !p.order.length) return false;
+    if (!p.order.every((n) => typeof n === "string" && !!n)) return false;
+    if (new Set(p.order).size !== p.order.length) return false;
+    if (!isObj(p.portfolios)) return false;
+    for (const name of p.order) {
+      const e = p.portfolios[name];
+      if (!isObj(e)) return false;
+      for (const k of ["kpi", "poap", "raid"]) if (e[k] != null && !isObj(e[k])) return false;
+      const kpi = e.kpi;
+      if (kpi != null) {
+        if (!isObj(kpi.config) || !isObj(kpi.th)) return false;
+        for (const f of KPI_ARRAYS) if (!Array.isArray(kpi[f])) return false;
+      }
+    }
+    if (p.meta != null && (!isObj(p.meta) || (p.meta.files != null && !Array.isArray(p.meta.files)))) return false;
+    return true;
+  }
+  ATS.validPersisted = validPersisted;
+  ATS.damagedSaveCleared = false;   // set when a corrupt record was discarded at boot; the shell shows a recovery line
+
   ATS.loadPersisted = async function () {
     try {
-      const db = await idb();
-      const p = await new Promise((res) => { const q = db.transaction("data").objectStore("data").get("program"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); });
-      if (!p || p.ver !== ATS.VER || !p.order || !p.order.length) return false;
-      if (p.meta && p.meta.source === "sample") { ATS.clearPersisted(); return false; }   // demo data saved by an older version of the app: start empty
+      const p = await idbOp("data", "readonly", (s) => s.get("program"));
+      if (!p) return false;   // no record: start empty, silently
+      if (typeof p.ver === "number" && p.ver !== ATS.VER) return false;   // a genuine version change: start empty, silently — any other present record (a stored string or number, a ver of the wrong type) is damage, not a version, so it goes through the shape validator below and is cleared with the recovery flagged
+      if (p.meta && p.meta.source === "sample") { await ATS.clearPersisted(); return false; }   // demo data saved by an older version of the app: start empty
+      if (!validPersisted(p)) {
+        // damaged beyond trust: discard it (the workbooks on disk are the source of truth),
+        // start empty and let the shell say what happened — never crash on it again
+        await ATS.clearPersisted();
+        ATS.damagedSaveCleared = true;
+        return false;
+      }
       const st = ATS.store;
-      st.portfolios = p.portfolios; st.order = p.order; st.meta = p.meta || st.meta;
+      st.portfolios = p.portfolios; st.order = p.order;
+      st.meta = Object.assign({ source: "none", loadedAt: null, files: [] }, p.meta || {});
+      if (!Array.isArray(st.meta.files)) st.meta.files = [];
       if (ATS.att && ATS.att.rebuild) ATS.att.rebuild();                       // attachments restored with the data
       ATS.setPortfolio(p.current && st.portfolios[p.current] ? p.current : st.order[0], true);
       return true;
     } catch (e) { return false; }
   };
-  ATS.clearPersisted = async function () { try { const db = await idb(); db.transaction("data", "readwrite").objectStore("data").delete("program"); } catch (e) {} };
+  ATS.clearPersisted = async function () { try { await idbOp("data", "readwrite", (s) => s.delete("program")); } catch (e) {} };
 
   // Display marker for demo data is switched off on purpose (no "SAMPLE DATA" labels anywhere); data origin is still in store.meta.source
   ATS.isSample = function () { return false; };
@@ -423,9 +481,10 @@
       }
     }
     // ignore empty blank templates when a real workbook of the same kind exists anywhere
-    if (snaps.length) { snaps.sort((a, b) => (b.f.lastModified || 0) - (a.f.lastModified || 0)); ATS.tests.adoptSnapshot(snaps[0].parsed); }   // the newest snapshot file wins
+    let testsSaveError = null;
+    if (snaps.length) { snaps.sort((a, b) => (b.f.lastModified || 0) - (a.f.lastModified || 0)); try { await ATS.tests.adoptSnapshot(snaps[0].parsed); } catch (e) { console.warn("Could not persist test data", e); testsSaveError = String((e && e.message) || e); } }   // the newest snapshot file wins; awaited so its save is durable too — a failed save is surfaced like the core saveError, not swallowed
     const groups = ATS.groupPortfolios(items);
-    if (!groups.length) return snaps.length ? { ok: true, report, unused: [], portfolios: [], tests: true } : { ok: false, report };
+    if (!groups.length) return snaps.length ? { ok: true, report, unused: [], portfolios: [], tests: true, testsSaveError } : { ok: false, report };
     let list = groups;
     if (opts.merge && ATS.store.order.length && ATS.store.meta.source !== "sample") { // (demo data is never merged with real files)
       // "choose files": merge into what is already loaded (replace same-named portfolios, keep the rest)
@@ -439,15 +498,16 @@
     const files2 = [];
     groups.forEach((g) => (g._items || []).forEach((it) => files2.push({ name: (g.dir ? g.dir + "/" : "") + it.fileName, kind: it.kind, portfolio: g.name, note: (ATS[it.kind].describe ? ATS[it.kind].describe(it.parsed) : "") })));
     applyPortfolios(list, { source: "folder", label: label || "", loadedAt: new Date().toISOString(), files: files2 });
-    persist();
-    ATS.emit("data");
-    return { ok: true, report, unused, portfolios: groups.map((g) => g.name) };
+    ATS.damagedSaveCleared = false;
+    ATS.emit("data");   // render first; only then wait for the save, so the "Loaded" signal means the data is durable
+    try { await persist(); } catch (e) { console.warn("Could not persist dataset", e); return { ok: true, report, unused, portfolios: groups.map((g) => g.name), saveError: String((e && e.message) || e), testsSaveError }; }
+    return { ok: true, report, unused, portfolios: groups.map((g) => g.name), testsSaveError };
   };
 
   // ---- directory handles (Chrome/Edge): remembered so "Refresh" needs no re-pick ----
-  async function saveHandle(h) { try { const db = await idb(); db.transaction("h", "readwrite").objectStore("h").put(h, "program"); } catch (e) {} }
+  async function saveHandle(h) { try { await idbOp("h", "readwrite", (s) => s.put(h, "program")); } catch (e) {} }
   async function getHandle() {
-    try { const db = await idb(); return await new Promise((res) => { const q = db.transaction("h").objectStore("h").get("program"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); }
+    try { return (await idbOp("h", "readonly", (s) => s.get("program"))) || null; }
     catch (e) { return null; }
   }
   async function filesFromHandle(dir, prefix, depth) {

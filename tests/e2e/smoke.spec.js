@@ -710,3 +710,47 @@ test('Programme Overview: portfolios with defects but no weekly rows show the lo
   await expect(page.locator('#view-programme')).toContainText('Load your program data');
   expect(errors).toEqual([]);
 });
+
+test('immediate reload right after loading keeps the dataset (the save is durable before the Loaded toast)', async ({ page }) => {
+  test.setTimeout(240 * 1000); // two full sample loads (folder + restore) — generous cap for contended runners
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
+  await useFolderInput(page);
+  await page.goto('/index.html');
+  await page.waitForSelector('.nav-item');
+  await loadSample(page);
+  // the load-complete signal: only once this toast is up may a reload be safe
+  await expect(page.locator('#ats-toast')).toContainText('Loaded 5 portfolios');
+  await page.reload(); // no sleep: the write must already be durable
+  await page.waitForSelector('.nav-item');
+  await page.waitForFunction(() => window.ATS && ATS.hasData());
+  expect(await page.evaluate(() => ATS.portfolioNames())).toEqual(PORTFOLIOS);
+  await expect(page.locator('#program-status')).toContainText('ATS_Program_SAMPLE');
+  expect(errors).toEqual([]);
+});
+
+test('a corrupt persisted shape is cleared with a recovery message, not a blank page', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push('console.error: ' + m.text()); });
+  await page.goto('/index.html');
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  // seed a record whose shape no longer matches what the app writes (order as a string)
+  await page.evaluate(async () => {
+    const db = await new Promise((res, rej) => { const r = indexedDB.open('ats-handles', 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    await new Promise((res) => { const t = db.transaction('data', 'readwrite'); t.objectStore('data').put({ ver: ATS.VER, portfolios: {}, order: 'x', current: null, meta: { source: 'folder', label: 'Old', files: [] } }, 'program'); t.oncomplete = res; });
+  });
+  await page.reload();
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
+  await expect(page.locator('#program-status')).toContainText('Saved data was damaged and has been cleared');
+  // the record is gone, so the next reload is a clean first visit too
+  await page.reload();
+  await page.waitForSelector('.nav-item');
+  expect(await page.evaluate(() => ATS.hasData())).toBe(false);
+  await expect(page.locator('#view-programme')).toContainText('Load your program data');
+  expect(errors).toEqual([]);
+});

@@ -173,7 +173,29 @@
 
   const DB = "ats-tests";
   const idb = () => new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore("s"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-  const persist = () => { if (typeof indexedDB === "undefined") return Promise.resolve(); return idb().then((db) => { db.transaction("s", "readwrite").objectStore("s").put(T.boards, "boards"); }).catch((e) => console.warn("Could not save test data", e)); };
+  let lastSave = Promise.resolve();
+  let savesInFlight = 0;
+  T.savePending = () => savesInFlight > 0;
+  const persist = () => {
+    if (typeof indexedDB === "undefined") return Promise.resolve();
+    savesInFlight++;
+    // resolves only when the transaction completes (a put that was merely issued is not durable
+    // yet), and rejects on failure so awaiters (the folder-load path) can warn that the boards
+    // will not be there next visit; the side branch below keeps the rejection handled (and
+    // logged) for the fire-and-forget callers (Jira pull, setDocs, dropBoard)
+    lastSave = idb().then((db) => new Promise((res, rej) => {
+      const tx = db.transaction("s", "readwrite");
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error || new Error("IndexedDB transaction failed"));
+      tx.onabort = () => rej(tx.error || new Error("IndexedDB transaction was aborted"));
+      tx.objectStore("s").put(T.boards, "boards");
+    }));
+    lastSave.then(
+      () => { savesInFlight--; },
+      (e) => { savesInFlight--; console.warn("Could not save test data", e); }
+    );
+    return lastSave;
+  };
   T.restore = async function () {
     try {
       const db = await idb();
@@ -364,6 +386,7 @@
   // Dashboard definitions in it are added as shared ones (they never replace a dashboard you edited yourself).
   T.adoptSnapshot = function (parsed) {
     const keep = T.boardId;
+    const saveBefore = lastSave;
     if (ATS.dash) ATS.dash.importDefs(parsed.boards.filter((b) => b.def).map((b) => Object.assign({}, b.def, { id: b.id })), "shared");
     parsed.boards.forEach((b) => {
       if (ATS.dash && !ATS.dash.get(b.id)) ATS.dash.importDefs([{ id: b.id, name: b.name || b.id }], "shared");
@@ -372,6 +395,11 @@
       T.setCases(b.cases, { source: "snapshot", pulledAt: b.pulledAt || null, jql: b.jql, history: b.history });
     });
     T.use(ATS.dash && ATS.dash.get(keep) ? keep : (ATS.dash ? ATS.dash.activeId() : keep));
-    return parsed.total;
+    // resolves to the case total once the boards are durably saved, so the folder-load
+    // path can await it before signalling the load is complete; rejects if that save
+    // fails, so the load path can warn instead of claiming success. With no boards no
+    // setCases ran and lastSave is still an earlier save's promise: resolve at once
+    // rather than reporting that save's outcome (e.g. its failure) as this snapshot's
+    return lastSave === saveBefore ? Promise.resolve(parsed.total) : lastSave.then(() => parsed.total);
   };
 })();

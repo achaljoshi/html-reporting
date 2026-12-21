@@ -90,7 +90,7 @@
     const head = names.length ? `<div class="side-file ok" style="color:#fff;font-weight:700;margin-bottom:2px">${names.length} portfolio${names.length === 1 ? "" : "s"} loaded</div>${st.current && current !== "programme" ? `<div class="side-file" style="margin-bottom:4px">Showing: <b style="color:#dbe6ff">${esc(st.current)}</b></div>` : ""}` : "";
     $("#side-files").innerHTML = head + (names.length && current !== "programme" ? files.map(([key, label]) => `<div class="side-file ${st[key] ? "ok" : ""}"><i></i>${esc(label)}</div>`).join("") : "");
     const when = meta.loadedAt ? new Date(meta.loadedAt).toLocaleString() : "";
-    $("#program-status").innerHTML = meta.source === "folder" ? `Folder <b>${esc(meta.label || "")}</b><br>Loaded ${esc(when)}` : "No data loaded yet.";
+    $("#program-status").innerHTML = meta.source === "folder" ? `Folder <b>${esc(meta.label || "")}</b><br>Loaded ${esc(when)}` : ATS.damagedSaveCleared ? "Saved data was damaged and has been cleared — load your folder again." : "No data loaded yet.";
   }
 
   // ------------------------------------------------------------------ loading
@@ -109,9 +109,19 @@
       return;
     }
     const n = (res.portfolios || []).length;
-    if (!n && res.tests) { ATS.toast("Loaded test management data. Open Test Management to see it.", "ok"); return; }
-    ATS.toast(`Loaded ${n} portfolio${n === 1 ? "" : "s"}: ${res.portfolios.slice(0, 4).join(", ")}${n > 4 ? "…" : ""}`, "ok");
-    if (res.unused && res.unused.length) setTimeout(() => ATS.toast(`${res.unused.length} workbook(s) were not used because another file was chosen for the same portfolio (the most recently saved): ${res.unused.slice(0, 3).join(", ")}${res.unused.length > 3 ? "…" : ""}`), 1800);
+    if (!n && res.tests) {
+      if (res.testsSaveError) ATS.toast("Loaded test management data, but it could not be saved in this browser, so it will not be here next visit — free up storage and load again", "err");
+      else ATS.toast("Loaded test management data. Open Test Management to see it.", "ok");
+      return;
+    }
+    if (res.saveError) ATS.toast(`Loaded ${n} portfolio${n === 1 ? "" : "s"}, but they could not be saved in this browser, so they will not be here next visit — free up storage and load again`, "err");
+    else ATS.toast(`Loaded ${n} portfolio${n === 1 ? "" : "s"}: ${res.portfolios.slice(0, 4).join(", ")}${n > 4 ? "…" : ""}`, "ok");
+    // follow-up messages queue a full toast life (2.8s) apart: ATS.toast is a single element,
+    // so anything scheduled sooner would replace a message — above all a save-error warning —
+    // before it has had its full time on screen
+    let toastAt = 2800;
+    if (res.testsSaveError) { setTimeout(() => ATS.toast("The test management data in that load could not be saved in this browser, so it will not be here next visit — free up storage and load again", "err"), toastAt); toastAt += 2800; }
+    if (res.unused && res.unused.length) setTimeout(() => ATS.toast(`${res.unused.length} workbook(s) were not used because another file was chosen for the same portfolio (the most recently saved): ${res.unused.slice(0, 3).join(", ")}${res.unused.length > 3 ? "…" : ""}`), toastAt);
   };
 
   // ------------------------------------------------------------------ boot
@@ -133,6 +143,10 @@
     $("#btn-present").onclick = () => { document.body.classList.add("present-mode"); $("#btn-present").style.display = "none"; $("#btn-pdf").style.display = "none"; $("#btn-present-exit").style.display = "inline-flex"; };
     $("#btn-present-exit").onclick = () => { document.body.classList.remove("present-mode"); $("#btn-present").style.display = ""; $("#btn-pdf").style.display = ""; $("#btn-present-exit").style.display = "none"; };
     $("#btn-pdf").onclick = () => (ATS.exportPdf ? ATS.exportPdf() : ATS.toast("PDF export not available", "err"));
+    // warn before closing/reloading only while a save is still landing (the load path awaits
+    // its saves before signalling success, so this covers portfolio switches and the
+    // fire-and-forget test-data saves from a Jira pull, setDocs or dropBoard)
+    window.addEventListener("beforeunload", (e) => { if ((ATS.savePending && ATS.savePending()) || (ATS.tests && ATS.tests.savePending && ATS.tests.savePending())) { e.preventDefault(); e.returnValue = ""; } });
     ATS.on("data", () => { poapMounted = false; shell.render(); });
     ATS.on("portfolio", () => { poapMounted = false; shell.render(); });
 
