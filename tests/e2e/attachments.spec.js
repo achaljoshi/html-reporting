@@ -37,7 +37,10 @@ test('a risk with a picture and an email shows a chip; the viewer opens the pict
   await expect(viewer.locator('.att-mail-hd')).toContainText('Environment Team');
   const frame = viewer.locator('iframe.att-mail-frame');
   await expect(frame).toHaveAttribute('sandbox', /allow-popups/);
-  expect(await frame.getAttribute('sandbox')).not.toMatch(/allow-scripts|allow-same-origin/);
+  // #34: allow-scripts is admitted so the app's own hash-pinned Escape bridge can run in the frame (see the
+  // planted-script test below); allow-same-origin must NEVER be granted — the frame stays an opaque origin.
+  expect(await frame.getAttribute('sandbox')).toMatch(/allow-scripts/);
+  expect(await frame.getAttribute('sandbox')).not.toMatch(/allow-same-origin/);
   await expect(page.frameLocator('iframe.att-mail-frame').locator('body')).toContainText('unavailable from 09:10 to 16:40');
   // keyboard: Escape closes
   await page.keyboard.press('Escape');
@@ -139,6 +142,26 @@ test('security: markup inside an email subject, sender, file name and body canno
   expect(await page.evaluate(() => window.__pwn)).toBe(0);                    // no handler ran, in the page or from the sandboxed frame
   expect(await page.locator('#att-viewer img[onerror], #att-viewer script').count()).toBe(0);
   await expect(page.locator('#att-viewer .att-mail-hd h3')).toContainText('<img src=x');   // shown as text
+});
+
+test('a script planted in an email body does not execute, even though the frame allows scripts', async ({ page }) => {
+  // #34 admits sandbox allow-scripts so exactly one script — the app's Escape bridge, pinned by SHA-256 in the
+  // frame's CSP — can run. A script that arrives inside an email must stay inert: the CSP admits no other hash.
+  await open(page);
+  await page.evaluate(() => {
+    window.__pwn = 0;
+    const em = { subject: 'Planted script', from: { name: 'Eve', email: 'e@b.c' }, to: [], cc: [], date: '2026-01-01T00:00:00Z', bodyText: 'x',
+      bodyHtml: '<p>harmless body</p><script>document.body.insertAdjacentHTML("beforeend", "<p id=\\"pwned\\">pwned</p>"); parent.__pwn = 2;<\/script>', headers: '', attachments: [] };
+    ATS.att.registry.planted = { id: 'planted', name: 'planted.msg', kind: 'msg', mime: 'application/vnd.ms-outlook', size: 5, b64: 'AAAA', email: em, owner: 'Test note', sheet: 'Notes', row: 1, portfolio: 'Self Assessment' };
+    ATS.att.open(['planted'], { label: 'Test note' });
+  });
+  const frameBody = page.frameLocator('iframe.att-mail-frame').locator('body');
+  await expect(frameBody).toContainText('harmless body');
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.__pwn)).toBe(0);                     // the planted script never reached the parent
+  await expect(frameBody.locator('#pwned')).toHaveCount(0);                   // …and never ran in the frame either
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#att-viewer.open')).toHaveCount(0);
 });
 
 test('viewer traps Tab focus inside the dialog and returns focus to the chip on close', async ({ page }) => {

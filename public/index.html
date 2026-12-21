@@ -16,6 +16,8 @@
 </head>
 <body>
 
+<a class="skip-link" href="#content">Skip to main content</a>
+
 <!-- hidden file inputs -->
 <input type="file" id="ats-folder-input" webkitdirectory directory multiple style="display:none">
 <input type="file" id="ats-files-input" accept=".xlsx,.xls" multiple style="display:none">
@@ -101,7 +103,7 @@
       </div>
     </header>
 
-    <main id="content">
+    <main id="content" tabindex="-1">
       <section class="view active" id="view-programme"></section>
       <section class="view" id="view-monthly"></section>
       <section class="view" id="view-weekly"></section>

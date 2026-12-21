@@ -577,6 +577,10 @@
     let t = $("#ats-toast");
     if (!t) { t = document.createElement("div"); t.id = "ats-toast"; document.body.appendChild(t); }
     t.className = "sx-toast show " + (kind || "");
+    // announce to screen readers (#34): errors assertive, everything else polite — role set before the text,
+    // so the message is announced with the right urgency (incl. the #33 save-error warnings)
+    if (kind === "err") { t.setAttribute("role", "alert"); t.removeAttribute("aria-live"); }
+    else { t.setAttribute("role", "status"); t.setAttribute("aria-live", "polite"); }
     t.textContent = msg;
     clearTimeout(ATS._toastT);
     ATS._toastT = setTimeout(() => t.classList.remove("show"), 2800);

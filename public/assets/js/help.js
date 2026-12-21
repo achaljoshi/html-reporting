@@ -167,6 +167,8 @@ project = ABC AND issuetype = Test ORDER BY component, priority DESC</pre>
           <p class="help-foot">Full step-by-step guide: <code>docs/JIRA_SETUP.md</code> · viewers: <code>docs/FOR_VIEWERS.md</code></p></div>
       </div></div>`;
     document.body.appendChild(modal);
+    // modal focus trap (#34): keep Tab cycling inside the dialog while it is open (shared helper, as the viewer)
+    modal.addEventListener("keydown", (e) => { if (e.key === "Tab" && modal.classList.contains("open") && ATS.ui && ATS.ui.trapTab) ATS.ui.trapTab(e, modal.querySelector(".help-modal")); });
     modal.addEventListener("click", (e) => {
       if (e.target === modal || e.target.closest(".help-close")) return H.close();
       const g = e.target.closest("[data-goto]");

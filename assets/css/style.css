@@ -78,6 +78,10 @@ button{font-family:inherit;}
 a{color:inherit;}
 
 /* ---------- Shell layout ---------- */
+/* skip link (#34): visually hidden until focused, then a visible banner — the first Tab stop on every page */
+.skip-link{position:absolute;left:12px;top:-60px;z-index:3000;background:var(--navy);color:#fff;padding:10px 16px;border-radius:0 0 10px 10px;font-size:13px;font-weight:600;text-decoration:none;transition:top .15s ease}
+.skip-link:focus{top:0;color:#fff}
+#content:focus{outline:none}
 #app-shell{display:flex; min-height:100vh;}
 
 #sidebar{
