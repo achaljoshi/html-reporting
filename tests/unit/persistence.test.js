@@ -193,6 +193,30 @@ test('test-data saves expose a pending flag and reject to awaiters on transactio
   }
 });
 
+test('loadPersisted discards a current-version record whose order is empty, missing or not an array', async () => {
+  const fake = makeFakeIdb();
+  global.indexedDB = fake;
+  try {
+    fake.auto = true;
+    const shapes = {
+      'order is empty': { ver: ATS.VER, order: [], portfolios: {}, current: null, meta: { source: 'folder', files: [] } },
+      'order is missing': { ver: ATS.VER, portfolios: {}, current: null, meta: { source: 'folder', files: [] } },
+      'order is a number': { ver: ATS.VER, order: 123, portfolios: {}, current: null, meta: { source: 'folder', files: [] } },
+    };
+    for (const [name, record] of Object.entries(shapes)) {
+      ATS.damagedSaveCleared = false;
+      fake.stores.set('data', new Map([['program', record]]));
+      const ok = await ATS.loadPersisted();
+      assert.equal(ok, false, name + ': the record is not restored');
+      assert.equal(ATS.damagedSaveCleared, true, name + ': the recovery is flagged so the shell can show its message');
+      assert.equal(fake.stores.get('data').has('program'), false, name + ': the record is cleared, not left in the store');
+    }
+  } finally {
+    ATS.damagedSaveCleared = false;
+    delete global.indexedDB;
+  }
+});
+
 test('loadPersisted discards a corrupt record, flags the recovery and starts empty', async () => {
   const fake = makeFakeIdb();
   global.indexedDB = fake;

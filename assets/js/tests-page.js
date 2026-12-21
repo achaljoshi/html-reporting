@@ -88,8 +88,15 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
       if (/\.xlsx?$/.test(name)) {
         const wb = window.XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
         if (!T.detect(wb)) throw new Error("This workbook has no Test_Cases and Test_History sheets. Use a file written by Export snapshot, or a Jira CSV/JSON export.");
-        const n = await T.adoptSnapshot(T.parse(wb));
-        ATS.toast(`Loaded ${num(n)} test cases from ${file.name}`, "ok");
+        const parsed = T.parse(wb);
+        try {
+          const n = await T.adoptSnapshot(parsed);
+          ATS.toast(`Loaded ${num(n)} test cases from ${file.name}`, "ok");
+        } catch (saveErr) {
+          // the cases are loaded in memory; only the save failed — say so, rather than reporting an import failure
+          console.warn("Could not persist imported test data", saveErr);
+          ATS.toast(`Loaded ${num(parsed.total)} test cases from ${file.name}, but they could not be saved in this browser, so they will not be here next visit — free up storage and import again`, "err");
+        }
       } else {
         const text = await file.text();
         const issues = /\.json$/.test(name) ? T.issuesFromJson(JSON.parse(text)) : T.issuesFromCsv(text);

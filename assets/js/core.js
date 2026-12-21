@@ -356,7 +356,7 @@
   ATS.loadPersisted = async function () {
     try {
       const p = await idbOp("data", "readonly", (s) => s.get("program"));
-      if (!p || p.ver !== ATS.VER || !p.order || !p.order.length) return false;
+      if (!p || p.ver !== ATS.VER) return false;   // no record, or one from another app version: start empty, silently — every other present record goes through the shape validator below
       if (p.meta && p.meta.source === "sample") { await ATS.clearPersisted(); return false; }   // demo data saved by an older version of the app: start empty
       if (!validPersisted(p)) {
         // damaged beyond trust: discard it (the workbooks on disk are the source of truth),
