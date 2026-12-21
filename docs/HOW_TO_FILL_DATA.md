@@ -257,7 +257,7 @@ The dashboard gives each sheet its own page under **Risks, Issues & Lessons** (R
 |---|---|
 | Risk Based Coverage | Covered ÷ requirements per risk level. Green at or above target; Amber within 2 points; else Red. Overall = worst of High and Medium. |
 | Production Defect Leakage (quarterly) | Red if any P1, or 5+ P2, or 6+ P3 found in production in the quarter; Amber for any P2/P3; else Green. |
-| Defect Detection Effectiveness | Defects found in testing ÷ (testing + production). Rejection rate Green ≤ 5%, Amber ≤ 10%. |
+| Defect Detection Effectiveness | Defects found in testing ÷ (testing + production). Rejection rate Green ≤ 5%, Amber ≤ 10%. Production escapes also cap the RAG by escape share (escapes ÷ (testing + production)): over 5% caps at Amber, over 10% at Red. |
 | Defect Aging | Working-day buckets; Green if at least 80% resolved within 5 working days, Amber at least 60%, else Red. |
 | Automation Coverage (quarterly) | Green if at or above target, or improving on the previous period. |
 | Milestone Delivery | Red if any milestone is overdue or late; Amber if more than 20% are Amber. |
