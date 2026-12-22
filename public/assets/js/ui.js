@@ -97,7 +97,10 @@
   };
 
   U.stat = (value, label, extra) => `<div class="sx-stat"><b>${isRaw(value) ? value.raw : esc(value)}</b><span>${ml(label)}</span>${extra || ""}</div>`;
-  U.chartBox = (id, h, title, sub) => `<div>${title ? `<div class="sx-ctitle">${ml(title)}${sub ? ` <span class="sx-csub">· ${ml(sub)}</span>` : ""}</div>` : ""}<div class="sx-chartbox" style="height:${h}px"><canvas id="${id}"></canvas></div></div>`;
+  // #39: the canvas carries role="img", an escaped accessible name and fallback text
+  // pointing at the same figures in the page's stats/tables (shown only where canvas
+  // itself is unsupported or blocked)
+  U.chartBox = (id, h, title, sub) => { const nm = title || "Chart"; return `<div>${title ? `<div class="sx-ctitle">${ml(title)}${sub ? ` <span class="sx-csub">· ${ml(sub)}</span>` : ""}</div>` : ""}<div class="sx-chartbox" style="height:${h}px"><canvas id="${id}" role="img" aria-label="${esc(nm)} — chart">${ml(nm)}: chart — the figures are in the stats and tables on this page.</canvas></div></div>`; };
 
   U.sparkline = function (vals, color, w, h) {
     w = w || 96; h = h || 28;
