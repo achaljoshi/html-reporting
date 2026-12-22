@@ -63,7 +63,7 @@
     a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
-  const safeName = (n) => String(n || "attachment").replace(/[\\/:*?"<>|]+/g, "_");
+  const safeName = A.safeName; // transliterating sanitiser (#39) — lives in attachments.js so it is unit-tested
 
   // ---------------------------------------------------------------- viewer
   let V = null; // state: { stack:[{items, i, label, title}], zoom:{...}, mode }
@@ -162,7 +162,7 @@
   function doDownload(what, ai) {
     const it = item();
     if (what === "orig") A.download(safeName(it.name), it.b64, it.mime);
-    else if (what === "eml") A.download(safeName((it.email.subject || "email") + ".eml"), new TextEncoder().encode(A.toEml(it.email)), "message/rfc822");
+    else if (what === "eml") A.download(safeName((it.email.subject || "email") + ".eml", "email"), new TextEncoder().encode(A.toEml(it.email)), "message/rfc822");
     else if (what === "att") { const a = it.email.attachments[ai]; if (a && a.b64) A.download(safeName(a.name), a.b64, a.mime); }
     else if (what === "all") { cur().items.forEach((x, k) => setTimeout(() => A.download(safeName(x.name), x.b64, x.mime), k * 250)); }
   }

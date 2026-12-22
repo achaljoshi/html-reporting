@@ -24,6 +24,10 @@ module.exports = defineConfig({
     baseURL: BASE_URL,
     viewport: { width: 1440, height: 900 },
     acceptDownloads: true,
+    // #39: default-only UTF-8 locale for the browser process, so a run with no locale set does not fall back
+    // to POSIX (where non-ASCII download names collapse). An explicit LANG=C run still exercises POSIX.
+    // launchOptions.env replaces the browser environment, so process.env is spread through, not dropped.
+    launchOptions: { env: { ...process.env, LANG: process.env.LANG || 'C.UTF-8', LC_ALL: process.env.LC_ALL || 'C.UTF-8' } },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

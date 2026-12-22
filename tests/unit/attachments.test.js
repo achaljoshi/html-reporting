@@ -207,6 +207,42 @@ test('the generated zip is a clean package: no SheetJS marker entry, compressed,
   assert.ok(w.SheetNames.includes('Risks'));
 });
 
+test('safeName transliterates a download name to pure ASCII and always keeps the extension (#39)', () => {
+  // Latin accents decompose: é->e, ñ->n; the em dash becomes a hyphen
+  assert.strictEqual(A.safeName('José — Q3.eml'), 'Jose - Q3.eml');
+  assert.strictEqual(A.safeName('Niño ünïcodé.png'), 'Nino unicode.png');
+  // letters that do not decompose use the explicit map
+  assert.strictEqual(A.safeName('Straße æther Øresund Łódź þorn.msg'), 'Strasse aether Oresund Lodz thorn.msg');
+  // typographic punctuation: curly singles become straight quotes, the ellipsis becomes three dots
+  assert.strictEqual(A.safeName('l’été a…b.png'), "l'ete a...b.png");
+  // curly double quotes become straight quotes first and are then caught by the illegal-char rule -> underscores
+  assert.strictEqual(A.safeName('“Report”.png'), 'Report.png');
+  // an emoji has no ASCII form: it collapses to a separator and is trimmed away at the edge
+  assert.strictEqual(A.safeName('Report 🎉.png'), 'Report.png');
+  // only the last extension is split off, inner dots survive
+  assert.strictEqual(A.safeName('my.file.name.msg'), 'my.file.name.msg');
+  // the pre-existing illegal-character rule still applies, control characters too
+  assert.strictEqual(A.safeName('a/b\\c:d*e?f"g<h>i|j.png'), 'a_b_c_d_e_f_g_h_i_j.png');
+  assert.strictEqual(A.safeName('a\u0007b.png'), 'a_b.png');
+});
+
+test('safeName falls back when a name transliterates to nothing, and caps the stem (#39)', () => {
+  // a CJK-only subject keeps its extension via the caller-supplied fallback (the .eml path passes "email")
+  assert.strictEqual(A.safeName('日本語の件名.eml', 'email'), 'email.eml');
+  assert.strictEqual(A.safeName('日本語の件名.png'), 'attachment.png');
+  assert.strictEqual(A.safeName(''), 'attachment');
+  assert.strictEqual(A.safeName(null), 'attachment');
+  assert.strictEqual(A.safeName(undefined, 'email'), 'email');
+  // the stem is capped at 100 characters, the extension is preserved
+  const capped = A.safeName('a'.repeat(150) + '.png');
+  assert.strictEqual(capped, 'a'.repeat(100) + '.png');
+  // a Windows reserved stem gets a trailing underscore so the save is not refused
+  assert.strictEqual(A.safeName('CON.eml', 'email'), 'CON_.eml');
+  assert.strictEqual(A.safeName('nul'), 'nul_');
+  // every result is pure ASCII, whatever went in
+  for (const n of ['José — Q3.eml', '日本語の件名.eml', 'l’été.png', 'Straße.msg', 'Report 🎉.png']) assert.ok(/^[\x00-\x7f]*$/.test(A.safeName(n, 'email')), n);
+});
+
 test('security: a hostile MIME type or file name inside an email cannot reach the page markup', () => {
   const m = A.parseMsg(msg({ attachments: [{ name: '"><img src=x onerror=alert(1)>.png', mime: 'image/png" onerror="alert(1)', bytes: PNG }] }));
   assert.strictEqual(m.attachments[0].mime, 'image/png');                    // falls back to what the bytes say
