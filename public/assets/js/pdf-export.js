@@ -12,14 +12,17 @@
   const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const slug = (s) => String(s || "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
 
-  // capture one element as a JPEG data-url + pixel size (animations/transitions frozen so nothing is half-faded)
+  // capture one element as a JPEG data-url + pixel size (animations/transitions frozen so nothing is half-faded).
+  // The hide list mirrors @media print (style.css / poap.css): a PDF is a print artefact, so the
+  // interactive chrome print drops — POAP view switcher, filters, roadmap toolbar, minimap — is
+  // dropped from the capture too (#38).
   async function snap(el) {
     const st = document.createElement("style");
-    st.textContent = "*{animation:none!important;transition:none!important}.sx-foot-btns,.poap-noprint{display:none!important}";
+    st.textContent = "*{animation:none!important;transition:none!important}.sx-foot-btns,.poap-noprint,.poap-mm,.poap-filters,.poap-rm-tb,.poap-vsw,.poap-drawer,.poap-tip,.poap-more,.poap-kpis .poap-kpi:not(.k-bars){display:none!important}";
     document.head.appendChild(st);
     try {
       const c = await window.html2canvas(el, { backgroundColor: "#ffffff", scale: 1.8, useCORS: true, logging: false, windowWidth: Math.max(1600, document.documentElement.clientWidth) });
-      return { img: c.toDataURL("image/jpeg", 0.92), w: c.width, h: c.height };
+      return { img: c.toDataURL("image/jpeg", 0.92), w: c.width, h: c.height, c };
     } finally { st.remove(); }
   }
 
@@ -30,18 +33,40 @@
   }
 
   const PW = 297, M = 8, HEAD = 13, FOOT = 8;
-  function addImagePage(doc, first, shot, head) {
-    const iw = PW - 2 * M, ih = (shot.h / shot.w) * iw;
-    const ph = Math.max(210, HEAD + ih + FOOT + 4);
-    if (first) { doc.deletePage(1); }
-    doc.addPage([Math.min(PW, ph), Math.max(PW, ph)], ph > PW ? "p" : "l");
+  function pageHead(doc, head) {
     doc.setFillColor(...NAVY); doc.rect(0, 0, PW, HEAD - 3, "F");
     doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(10);
     doc.text(head.left, M, 6.2);
     doc.setFont("helvetica", "normal"); doc.setFontSize(9);
     doc.text(head.right || "", PW - M, 6.2, { align: "right" });
+  }
+  function addImagePage(doc, first, shot, head) {
+    const iw = PW - 2 * M, ih = (shot.h / shot.w) * iw;
+    const ph = Math.max(210, HEAD + ih + FOOT + 4);
+    if (first) { doc.deletePage(1); }
+    doc.addPage([Math.min(PW, ph), Math.max(PW, ph)], ph > PW ? "p" : "l");
+    pageHead(doc, head);
     doc.addImage(shot.img, "JPEG", M, HEAD, iw, ih, undefined, "FAST");
     return ph;
+  }
+  // a single-view capture taller than one A4 landscape page is sliced across A4 landscape
+  // pages at full width (#38) — header on every page, footers() adds the note + page numbers;
+  // roadmap rows may split at a page boundary, as the Monthly pack's pages already can
+  const A4L_H = 210, SLICE_AVAIL = A4L_H - HEAD - FOOT - 4;
+  function addSlicedPages(doc, first, shot, head) {
+    const iw = PW - 2 * M, pxPerMm = shot.w / iw;
+    if (first) { doc.deletePage(1); }
+    const pages = Math.ceil(shot.h / (SLICE_AVAIL * pxPerMm));
+    for (let i = 0; i < pages; i++) {
+      doc.addPage([A4L_H, PW], "l");
+      pageHead(doc, head);
+      const y0 = Math.round(i * SLICE_AVAIL * pxPerMm), y1 = Math.min(shot.h, Math.round((i + 1) * SLICE_AVAIL * pxPerMm));
+      const cv = document.createElement("canvas");
+      cv.width = shot.w; cv.height = y1 - y0;
+      cv.getContext("2d").drawImage(shot.c, 0, -y0);
+      doc.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", M, HEAD, iw, (y1 - y0) / pxPerMm, undefined, "FAST");
+    }
+    return pages;
   }
   function footers(doc, note) {
     const n = doc.getNumberOfPages();
@@ -108,7 +133,10 @@
     Chart.defaults.animation = false;
     let shot;
     try { await frame(); shot = await snap(el); } finally { Chart.defaults.animation = { duration: 350 }; }
-    addImagePage(doc, true, shot, { left: `${label}${ATS.store.current && label !== "Programme Overview" ? "  ·  " + ATS.store.current : ""}`, right: new Date().toLocaleDateString("en-GB") });
+    const head = { left: `${label}${ATS.store.current && label !== "Programme Overview" ? "  ·  " + ATS.store.current : ""}`, right: new Date().toLocaleDateString("en-GB") };
+    // only the single-view path slices (#38): the Monthly/Weekly pack pages already fit their pages
+    if ((shot.h / shot.w) * (PW - 2 * M) > SLICE_AVAIL) addSlicedPages(doc, true, shot, head);
+    else addImagePage(doc, true, shot, head);
     footers(doc, stamp());
     doc.save(fileBase + ".pdf");
     return fileBase + ".pdf";
@@ -116,6 +144,13 @@
 
   async function runExport() {
     const view = ATS.shell.currentView();
+    // print artefacts are always light (#38): if the app is in dark mode, flip the attribute
+    // directly — never ATS.theme.set, the stored preference must not change — and re-render so
+    // CSS surfaces and canvases repaint from the light tokens. The #29 lock is already held by
+    // ATS.exportPdf, and the restore sits in a finally so a failed export cannot strand the app
+    // in the wrong theme.
+    const wasDark = !!(ATS.theme && ATS.theme.effective() === "dark");
+    if (wasDark) { document.documentElement.setAttribute("data-theme", "light"); ATS.shell.render(); await frame(); }
     try {
       ATS.toast("Building PDF…");
       let saved;
@@ -127,19 +162,21 @@
         if (!root) { ATS.toast("Nothing to export on this page", "err"); return; }
         const done = ATS.poap && ATS.poap.prepareExport ? ATS.poap.prepareExport() : null;
         let target = (done && done.el) || root;
-        try { saved = await singleViewPdf(target, "POAP — Plan on a Page", "POAP_" + (slug(ATS.store.current) || "Portfolio") + "_" + new Date().toISOString().slice(0, 10)); }
+        try { saved = await singleViewPdf(target, "POAP — Plan on a Page", "POAP_" + (slug(ATS.store.current) || "Portfolio") + "_" + D.todayIso()); }
         finally { if (done && done.restore) done.restore(); }
       } else {
         const el = document.querySelector("#view-" + view);
         const last = ATS.programme && ATS.programme.last && ATS.programme.last();
-        saved = await singleViewPdf(el, "Programme Overview", "Programme_Overview_" + ((last && last.period && last.period.key) || new Date().toISOString().slice(0, 10)));
+        saved = await singleViewPdf(el, "Programme Overview", "Programme_Overview_" + ((last && last.period && last.period.key) || D.todayIso()));
       }
       ATS.toast("Saved " + saved, "ok");
     } catch (e) { console.error(e); ATS.toast("PDF export failed: " + ((e && e.message) || "unexpected error — see the browser console"), "err"); }
+    finally { if (wasDark) { document.documentElement.setAttribute("data-theme", ATS.theme.effective()); ATS.shell.render(); } }
   }
 
   ATS.exportPdf = async function () {
     if (exporting) { ATS.toast("PDF export already in progress…"); return; }
+    if (!ATS.hasData()) { ATS.toast("Load a programme folder first — there is nothing to export yet", "err"); return; }
     if (!window.html2canvas) { ATS.toast("Image library missing — cannot build PDF", "err"); return; }
     exporting = true;
     setExportButtons(true);

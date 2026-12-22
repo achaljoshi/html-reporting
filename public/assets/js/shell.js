@@ -79,6 +79,11 @@
     const show = names.length > 0 && SECTIONS[current].portfolioPicker;
     wrap.style.display = show ? "inline-flex" : "none";
     if (!document.body.classList.contains("present-mode")) { $("#btn-pdf").style.display = $("#btn-present").style.display = SECTIONS[current].noExport ? "none" : ""; }
+    // #38: with nothing loaded there is nothing to export — disable rather than click-to-find-out
+    // (ATS.exportPdf also refuses, as the backstop for the in-page export buttons). The exporting
+    // term keeps this from re-enabling the button when a re-render lands mid-export (#29).
+    const pdfBtn = $("#btn-pdf");
+    if (pdfBtn) pdfBtn.disabled = !ATS.hasData() || !!(ATS.pdfExporting && ATS.pdfExporting());
     if (show) {
       sel.innerHTML = names.map((n) => `<option value="${esc(n)}" ${n === st.current ? "selected" : ""}>${esc(n)}</option>`).join("");
       sel.disabled = names.length < 2;

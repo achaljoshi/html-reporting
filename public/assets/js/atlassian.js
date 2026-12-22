@@ -51,7 +51,9 @@
     if (!res.ok) throw new AtlError("http", `The server answered ${res.status}.`, { url, svc, status: res.status });
     const ct = res.headers.get("content-type") || "";
     if (!/json/i.test(ct)) throw new AtlError("notjson", "The server did not return JSON. The URL may point at a login page or the wrong context path.", { url, svc });
-    return res.json();
+    // a JSON content-type with an unparseable body must not surface the raw parser error (#38)
+    try { return await res.json(); }
+    catch (e) { throw new AtlError("badjson", "The server answered, but its reply was not readable JSON.", { url, svc }); }
   };
 
   // human help for a failed call: what happened and what to do
@@ -64,6 +66,7 @@
       case "forbidden": return { title: "Not allowed", steps: [`Your ${svc} account does not have permission for this project or space. Ask the project admin to add you.`] };
       case "notfound": return { title: "Not found", steps: ["Check the base URL: it must be the address you use in the browser, without /browse or /projects, and include the context path if there is one (for example https://host/jira).", "Check the project key or space key."] };
       case "notjson": return { title: "Unexpected answer", steps: [err.message, "Open the base URL in a new tab and make sure you reach " + svc + ", not a sign-in or proxy page."] };
+      case "badjson": return { title: "Unreadable reply", steps: ["The server answered, but its reply was not readable JSON — something may have replaced the API's reply on the way.", "Check the base URL and context path (for example https://host/jira).", "Check whether a proxy or single sign-on page is intercepting the API calls: open the base URL in a new tab and make sure you reach " + svc + " itself.", "Or run the local connector (tools/atlassian_connector.js) and put its address in Connector URL."] };
       case "timeout": return { title: "Timed out", steps: [`${svc} did not answer in time. Check you are on the network that can reach it (VPN?), then try again.`] };
       case "network": {
         const steps = [];
