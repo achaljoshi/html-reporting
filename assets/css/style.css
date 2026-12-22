@@ -337,10 +337,38 @@ table.data-table tbody tr.breach-row:hover{background:var(--breach-hover-bg);}
 .leader-val{width:46px;text-align:right;font-size:12.5px;font-weight:700;}
 
 /* Present mode */
-body.present-mode #sidebar, body.present-mode #topbar .topbar-controls > *:not(.present-exit){display:none;}
+/* !important (#35): the portfolio picker carries an inline display from shell.js, which
+   otherwise beats this rule and leaks the picker into present mode at every width */
+body.present-mode #sidebar, body.present-mode #topbar .topbar-controls > *:not(.present-exit){display:none !important;}
 body.present-mode #content{padding:40px 60px;}
 body.present-mode .kpi-value{font-size:38px;}
 body.present-mode #topbar h1{font-size:26px;}
+
+/* ---------- Narrow shell (#35): sidebar becomes an off-canvas drawer under 900px ---------- */
+#nav-scrim{display:none;}
+@media (max-width:900px){
+  #btn-nav{display:inline-flex !important;flex:none;}
+  body.present-mode #btn-nav{display:none !important;}
+  #sidebar{
+    position:fixed;left:0;top:0;height:100vh;height:100dvh;z-index:60;
+    transform:translateX(-105%);visibility:hidden;
+    transition:transform .25s ease, visibility 0s linear .25s;
+    box-shadow:var(--shadow-lg);
+  }
+  body.nav-open #sidebar{transform:none;visibility:visible;transition:transform .25s ease, visibility 0s;}
+  #nav-scrim{
+    position:fixed;inset:0;z-index:55;background:rgba(16,24,40,.45);
+    opacity:0;pointer-events:none;transition:opacity .25s ease;
+  }
+  body.nav-open #nav-scrim{display:block;opacity:1;pointer-events:auto;}
+  #topbar{padding:12px 16px;}
+  #content{padding:20px 16px 48px;}
+  body.present-mode #content{padding:20px 16px 48px;}
+  /* real data can be longer than the sample: let pill rows wrap and grid cards shrink
+     instead of pushing the page sideways (the e2e overflow test guards this) */
+  .toggle-pill{flex-wrap:wrap;}
+  .empty-state .steps code, .sx-slide code{overflow-wrap:anywhere;}
+}
 
 /* Scrollbar */
 ::-webkit-scrollbar{width:10px;height:10px;}
@@ -349,7 +377,7 @@ body.present-mode #topbar h1{font-size:26px;}
 
 /* Print */
 @media print{
-  #sidebar, #topbar .topbar-controls, .no-print{display:none !important;}
+  #sidebar, #topbar .topbar-controls, .no-print, #nav-scrim{display:none !important;}
   body{background:var(--surface);}
   .card, .kpi-tile, .portfolio-card{box-shadow:none;border:1px solid #ddd;break-inside:avoid;}
   #content{padding:0;}

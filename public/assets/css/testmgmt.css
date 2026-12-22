@@ -20,8 +20,10 @@
 .tm-ring::after{content:"";position:absolute;inset:11px;border-radius:50%;background:var(--surface);}
 .tm-ring span{position:relative;z-index:1;font-size:19px;font-weight:800;color:var(--ink);}
 .tm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px;}
+.tm-grid>*{min-width:0;}
 @media(max-width:1000px){.tm-grid{grid-template-columns:1fr;}}
 .tm-chart .sx-chartbox{position:relative;}
+.tm-chart canvas{max-width:100%;}
 .tm-oneshot{font-size:12px;color:var(--sub);text-align:center;margin-top:6px;}
 .tm-hint{border:1px dashed #c6cddb;border-radius:12px;padding:14px 18px;font-size:13px;color:var(--sub);text-align:center;background:var(--surface-2);}
 .tm-drill{border-color:#bfe9e6;box-shadow:0 0 0 3px rgba(14,165,160,.10),var(--shadow);}

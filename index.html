@@ -24,6 +24,7 @@
 
 <div id="app-shell">
 
+  <div id="nav-scrim" aria-hidden="true"></div>
   <aside id="sidebar">
     <div class="brand">
       <div class="brand-mark">ATS</div>
@@ -82,7 +83,10 @@
 
   <div id="main">
     <header id="topbar">
-      <div>
+      <button class="btn btn-outline no-print" id="btn-nav" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar" style="display:none">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      <div class="topbar-title">
         <h1 id="view-title">Programme Overview</h1>
         <div class="crumb" id="view-crumb">All portfolios side by side</div>
       </div>

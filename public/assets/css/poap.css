@@ -12,6 +12,9 @@
   font-size:13px;color:var(--ink,var(--ink));
   position:relative;
 }
+/* #35: narrower label column on small screens so the roadmap timeline stays visible */
+@media (max-width:900px){.poap-root{--lw:190px;}}
+@media (max-width:480px){.poap-root{--lw:160px;}}
 .poap-root *{box-sizing:border-box;}
 .poap-root [hidden]{display:none !important;}
 .poap-muted{color:var(--poap-mut);}

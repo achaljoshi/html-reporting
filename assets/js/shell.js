@@ -135,6 +135,21 @@
       ATS.theme.toggle();
     };
     ATS.on("theme", themeLabel); themeLabel();
+    // narrow-shell drawer (#35): the sidebar is off-canvas under 900px (style.css); the
+    // hamburger toggles it, scrim / nav choice / Escape close it, and focus returns to the
+    // hamburger whenever it closes so keyboard users are never left on a hidden element
+    const navBtn = $("#btn-nav"), navMq = window.matchMedia("(max-width: 900px)");
+    const setNav = (open, focusBtn) => {
+      document.body.classList.toggle("nav-open", open);
+      if (navBtn) {
+        navBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        navBtn.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+        if (!open && focusBtn && navBtn.offsetParent) navBtn.focus();
+      }
+    };
+    if (navBtn) navBtn.onclick = () => setNav(!document.body.classList.contains("nav-open"), true);
+    const scrim = $("#nav-scrim"); if (scrim) scrim.onclick = () => setNav(false, true);
+    if (navMq.addEventListener) navMq.addEventListener("change", (e) => { if (!e.matches) setNav(false, false); });
     $("#portfolio-select").onchange = (e) => {
       // #29: switching portfolio re-renders the section mid-export — refuse and restore the picker
       if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); e.target.value = ATS.store.current; return; }
@@ -157,12 +172,16 @@
     let start = "programme";
     try { start = sessionStorage.getItem("ats_last_view") || "programme"; } catch (e) {}
     if (ATS.portfolioNames().length === 1 && start === "programme") start = "monthly";
-    $all(".nav-item").forEach((b) => (b.onclick = () => shell.go(b.getAttribute("data-view"))));
+    $all(".nav-item").forEach((b) => (b.onclick = () => { setNav(false, true); shell.go(b.getAttribute("data-view")); }));
     shell.go(start);
 
     document.addEventListener("keydown", (e) => {
       if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
-      if (e.key === "Escape") { const b = $("#btn-present-exit"); if (b && b.offsetParent) b.click(); }
+      if (e.key === "Escape") {
+        // an open drawer takes Escape first (it cannot be open in present mode: the sidebar is hidden there)
+        if (document.body.classList.contains("nav-open")) { setNav(false, true); return; }
+        const b = $("#btn-present-exit"); if (b && b.offsetParent) b.click();
+      }
       if (current === "monthly" || current === "weekly") {
         const mod = SECTIONS[current].mod();
         if (e.key === "ArrowRight" || e.key === "PageDown") mod.step(1);
