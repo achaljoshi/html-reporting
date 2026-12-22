@@ -341,6 +341,23 @@
       const e = p.portfolios[name];
       if (!isObj(e)) return false;
       for (const k of ["kpi", "poap", "raid"]) if (e[k] != null && !isObj(e[k])) return false;
+      // below the envelope (issue #47): the collections the parsers always emit and the
+      // pages read unguarded must be arrays — a present field of the wrong type is damage
+      // no genuine save can produce, and it crashes the RAID/POAP pages on first navigation.
+      // Fields older logs may legitimately lack (RAID decisions, POAP milestones/p2p) are
+      // only checked when present: absence is what the consumers' || [] guards exist for.
+      const raid = e.raid;
+      if (raid != null) {
+        for (const f of ["risks", "issues", "assumptions", "deps"]) if (!Array.isArray(raid[f])) return false;
+        if (raid.decisions != null && !Array.isArray(raid.decisions)) return false;
+        if (raid.info != null && !isObj(raid.info)) return false;
+      }
+      const poap = e.poap;
+      if (poap != null) {
+        if (!Array.isArray(poap.plan)) return false;
+        if (poap.config != null && !isObj(poap.config)) return false;
+        for (const f of ["milestones", "p2p"]) if (poap[f] != null && !Array.isArray(poap[f])) return false;
+      }
       const kpi = e.kpi;
       if (kpi != null) {
         if (!isObj(kpi.config) || !isObj(kpi.th)) return false;

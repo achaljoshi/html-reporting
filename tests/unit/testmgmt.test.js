@@ -335,3 +335,77 @@ test('Confluence connector: space check and filtered page list, newest first', a
   } finally { await mock.close(); }
   reset();
 });
+
+// ---------------------------------------------------------------- issue #47: the CSV/JSON import path must be able to
+// observe the save its setCases started, so it can stop claiming success when the save failed.
+// The seam is the same promise adoptSnapshot already awaits: T.lastSave().
+function makeFakeIdb() {
+  const stores = new Map();
+  const fake = {
+    stores, failNext: false,
+    open() {
+      const req = {};
+      const db = {
+        objectStoreNames: { contains: (s) => stores.has(s) },
+        createObjectStore: (s) => { if (!stores.has(s)) stores.set(s, new Map()); },
+        transaction(storeName) {
+          const tx = { error: null, oncomplete: null, onerror: null, onabort: null };
+          const ops = [];
+          tx.objectStore = () => ({
+            put: (v, k) => { const r = {}; ops.push({ r, apply: () => stores.get(storeName).set(k, v) }); return r; },
+            get: (k) => { const r = {}; ops.push({ r, apply: () => { r.result = stores.get(storeName).get(k); } }); return r; },
+            delete: (k) => { const r = {}; ops.push({ r, apply: () => stores.get(storeName).delete(k) }); return r; },
+          });
+          queueMicrotask(() => {
+            if (fake.failNext) {
+              fake.failNext = false;
+              tx.error = new Error('fake transaction failure');
+              ops.forEach(({ r }) => { if (r.onerror) r.onerror(); });
+              if (tx.onerror) tx.onerror();
+              if (tx.onabort) tx.onabort();
+            } else {
+              ops.forEach(({ r, apply }) => { apply(); if (r.onsuccess) r.onsuccess(); });
+              if (tx.oncomplete) tx.oncomplete();
+            }
+          });
+          return tx;
+        },
+      };
+      queueMicrotask(() => { req.result = db; if (req.onupgradeneeded) req.onupgradeneeded(); if (req.onsuccess) req.onsuccess(); });
+      return req;
+    },
+  };
+  return fake;
+}
+const tick47 = () => new Promise((r) => setImmediate(r));
+
+test('test-data saves are observable through T.lastSave: resolves on success, rejects on failure (issue #47)', async () => {
+  reset();
+  const fake = makeFakeIdb();
+  global.indexedDB = fake;
+  try {
+    assert.equal(typeof T.lastSave, 'function', 'ATS.tests.lastSave is exposed so an importer can await the save it started');
+    const cases = T.normalise([issue('CB-1', {})], DEF(), '');
+    const before = T.lastSave();
+    T.setCases(cases, { source: 'file:probe.csv' });
+    assert.notEqual(T.lastSave(), before, 'setCases starts a new save');
+    await T.lastSave();
+    assert.equal(fake.stores.get('s').get('boards').all.cases.length, 1, 'the save landed in the store');
+    assert.equal(T.savePending(), false);
+
+    fake.failNext = true;
+    T.setCases(cases, { source: 'file:probe.csv' });
+    await assert.rejects(T.lastSave(), /fake transaction failure/, 'a failed save rejects to the awaiting importer instead of being swallowed');
+    assert.equal(T.savePending(), false, 'pending flag clears after a failure too');
+
+    // fire-and-forget callers (Jira pull, setDocs) stay safe: an un-awaited failed save is
+    // handled by persist's side branch — no unhandled rejection, no throw
+    fake.failNext = true;
+    T.setCases(cases, { source: 'jira' });
+    await tick47(); await tick47();
+    assert.equal(T.savePending(), false);
+  } finally {
+    delete global.indexedDB;
+    reset();
+  }
+});
