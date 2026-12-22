@@ -127,6 +127,177 @@ test('viewer announces the current item in a live region as you step through ite
   expect(errors).toEqual([]);
 });
 
+// ------------------------------------------------------------------ #57: sibling re-renders & drill-in landing focus (F6/F7/F9)
+
+test('programme toolbar controls keep focus on their re-rendered equivalent (F6)', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('.nav-item[data-view="programme"]').click();
+  const week = page.locator('#pg-mode button[data-m="week"]');
+  await week.focus();
+  await page.keyboard.press('Enter');
+  await expect(week).toBeFocused();                                            // mode switch re-renders: focus back on the new Week button
+  const month = page.locator('#pg-mode button[data-m="month"]');
+  await month.focus();
+  await page.keyboard.press('Enter');
+  await expect(month).toBeFocused();
+  const period = page.locator('#pg-period');
+  const before = await period.inputValue();
+  await period.focus();
+  await page.keyboard.press('ArrowDown');                                      // keyboard-driven change of the period select
+  await expect(period).toBeFocused();
+  expect(await period.inputValue()).not.toBe(before);
+  const cards = page.locator('#pg-tabs button[data-t="cards"]');
+  await cards.focus();
+  await page.keyboard.press('Enter');
+  await expect(cards).toBeFocused();                                           // tab switch re-renders: focus back on the new tab button
+  expect(errors).toEqual([]);
+});
+
+test('programme compare KPI select and register buttons keep focus (F6)', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('.nav-item[data-view="programme"]').click();
+  await page.locator('#pg-tabs button[data-t="compare"]').click();
+  const kpi = page.locator('#pg-kpi');
+  const before = await kpi.inputValue();
+  await kpi.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(kpi).toBeFocused();
+  expect(await kpi.inputValue()).not.toBe(before);
+  await page.locator('#pg-tabs button[data-t="registers"]').click();
+  const reg = page.locator('#pg-reg button[data-r="defects"]');
+  await reg.focus();
+  await page.keyboard.press('Enter');
+  await expect(reg).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('council scorecard Tiles/Table toggle keeps focus on the re-rendered toggle (F6)', async ({ page }) => {
+  const errors = await open(page);
+  await monthlyPage(page, 'scorecard');
+  const table = page.locator('#m-sc-mode button[data-m="table"]');
+  await table.focus();
+  await page.keyboard.press('Enter');
+  await expect(table).toBeFocused();
+  const tiles = page.locator('#m-sc-mode button[data-m="tiles"]');
+  await tiles.focus();
+  await page.keyboard.press('Enter');
+  await expect(tiles).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('council period multi-select keeps the popover open and focus on the re-created checkbox (F6)', async ({ page }) => {
+  const errors = await open(page);
+  await monthlyPage(page, 'scorecard');
+  const btn = page.locator('#m-period');
+  await btn.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#m-ms .ms-pop')).toBeVisible();
+  const box = page.locator('#m-ms .ms-list input[type="checkbox"]:not(:checked)').first();
+  const val = await box.getAttribute('value');
+  await box.focus();
+  await page.keyboard.press('Space');                                          // tick a second period: the popover rebuilds
+  await expect(page.locator('#m-ms .ms-pop')).toBeVisible();                   // …but stays open
+  await expect(page.locator('#m-ms .ms-list input[type="checkbox"][value="' + val + '"]')).toBeFocused();
+  const quick = page.locator('#m-ms [data-q="last3"]');
+  await quick.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#m-ms .ms-pop')).toBeVisible();
+  await expect(quick).toBeFocused();                                           // quick buttons share the path: focus back on the re-created button
+  expect(errors).toEqual([]);
+});
+
+test('council drill-ins land focus on the target page rail button (F7)', async ({ page }) => {
+  const errors = await open(page);
+  await monthlyPage(page, 'scorecard');
+  const tile = page.locator('.sx-tile[data-kpi]').first();
+  const kpiKey = await tile.getAttribute('data-kpi');
+  await tile.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#m-rail button[data-page="' + kpiKey + '"]')).toBeFocused();
+  await monthlyPage(page, 'history');
+  const name = page.locator('#m-stage td.topic button[data-kpi]').first();
+  const histKey = await name.getAttribute('data-kpi');
+  await name.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#m-rail button[data-page="' + histKey + '"]')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('programme drill-ins land focus on the new section nav item (F7)', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('.nav-item[data-view="programme"]').click();
+  const dot = page.locator('#pg-body button.sx-cellrag[data-open][data-page="execution"]').first();
+  await dot.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.nav-item[data-view="monthly"]')).toBeFocused();  // not <body> in the new section
+  await page.locator('.nav-item[data-view="programme"]').click();
+  await page.locator('#pg-tabs button[data-t="cards"]').click();
+  const card = page.locator('#pg-body .sx-pcard button.pc-name').first();
+  await card.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.nav-item[data-view="monthly"]')).toBeFocused();
+  await page.locator('.nav-item[data-view="programme"]').click();
+  await page.locator('#pg-tabs button[data-t="compare"]').click();
+  const cmp = page.locator('#pg-body table button[data-open]').first();
+  await cmp.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.nav-item[data-view="monthly"]')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
+test('tests page controls keep focus on their re-rendered equivalent (F9)', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('.nav-item[data-view="tests"]').click();
+  await page.evaluate(() => {
+    const mk = (key, priority, portfolio) => ({ key, summary: 'Case ' + key, status: 'Passed', bucket: 'passed', priority, topic: 'Topic A', portfolio, automation: 'manual', assignee: 'Tester', updated: '2026-01-01' });
+    ATS.tests.setCases([mk('ZZ-1', 'High', 'Self Assessment'), mk('ZZ-2', 'Low', 'Self Assessment'), mk('ZZ-3', 'High', 'Other Portfolio')], { source: 'jira' });
+  });
+  await page.locator('[data-tab="overview"]').click();                         // re-render so the planted cases show
+  const pf = page.locator('#tm-pf');
+  await pf.focus();
+  await page.keyboard.press('ArrowDown');                                      // All -> first portfolio
+  await expect(pf).toBeFocused();
+  expect(await pf.inputValue()).not.toBe('All');
+  await page.keyboard.press('ArrowUp');                                        // back to All so every case is in scope again
+  await expect(pf).toBeFocused();
+  const cases = page.locator('[data-tab="cases"]');
+  await cases.focus();
+  await page.keyboard.press('Enter');
+  await expect(cases).toBeFocused();                                           // view tab keeps focus after the re-render
+  const prio = page.locator('select[data-f="priority"]');
+  await prio.focus();
+  await page.keyboard.press('ArrowDown');                                      // "" -> first priority
+  await expect(prio).toBeFocused();
+  expect(await prio.inputValue()).not.toBe('');
+  const overview = page.locator('[data-tab="overview"]');
+  await overview.focus();
+  await page.keyboard.press('Enter');
+  await expect(overview).toBeFocused();
+  const mapby = page.locator('[data-mapby="pass"]');
+  await mapby.focus();
+  await page.keyboard.press('Enter');
+  await expect(mapby).toBeFocused();                                           // map-by control keeps focus after the re-render
+  expect(errors).toEqual([]);
+});
+
+test('tests page board switch keeps focus on the newly active board tab (F9)', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('.nav-item[data-view="tests"]').click();
+  const boards = page.locator('.tm-board[data-board]');
+  const before = await boards.count();
+  await page.locator('[data-act="newboard"]').click();
+  await page.fill('#ed-name', 'Focus board');
+  await page.locator('[data-act="edsave"]').click();
+  await expect(boards).toHaveCount(before + 1);
+  const other = page.locator('.tm-board[data-board]:not(.active)').first();
+  const otherId = await other.getAttribute('data-board');
+  await other.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.tm-board[data-board="' + otherId + '"]')).toBeFocused();
+  await expect(page.locator('.tm-board[data-board="' + otherId + '"]')).toHaveClass(/active/);
+  expect(errors).toEqual([]);
+});
+
 // ------------------------------------------------------------------ PR-34b: drill-ins & focus restore
 
 test('RAG History KPI names are buttons: Enter opens that KPI page', async ({ page }) => {

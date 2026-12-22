@@ -55,7 +55,11 @@
     ATS.setPortfolio(name, true);
     const mod = st.mode === "month" ? ATS.monthly : ATS.weekly;
     mod.state.key = st.key; mod.state.page = page || (st.mode === "month" ? "scorecard" : "glance");
-    ATS.shell.go(st.mode === "month" ? "monthly" : "weekly");
+    const view = st.mode === "month" ? "monthly" : "weekly";
+    ATS.shell.go(view);
+    // the drill-in swaps the whole view, destroying the control that was used — land focus on the new
+    // section's nav item (the shell-level equivalent of the council rail landing), not <body>
+    if (ATS.shell.currentView() === view) { const nav = document.querySelector('.nav-item[data-view="' + view + '"]'); if (nav) nav.focus(); }
     if (page && mod.state.page !== page) {
       const m = K.KPI_META.find((x) => x.key === page);
       ATS.toast(`${m ? m.name : page} is a ${m ? m.cadence.toLowerCase() : "monthly"} measure and is not part of the Weekly Report — open the Monthly Council to see it.`);
@@ -158,18 +162,20 @@
 
     // wiring
     const rerender = () => P.render();
-    root.querySelectorAll("#pg-mode button").forEach((b) => (b.onclick = () => { st.mode = b.dataset.m; st.key = null; rerender(); }));
-    root.querySelector("#pg-period").onchange = (e) => { st.key = e.target.value; rerender(); };
+    // controls whose activation re-renders lose their element — put focus back on the re-created equivalent (the F3 pattern)
+    const refocus = (sel) => { const el = root.querySelector(sel); if (el) el.focus(); };
+    root.querySelectorAll("#pg-mode button").forEach((b) => (b.onclick = () => { const m = b.dataset.m; st.mode = m; st.key = null; rerender(); refocus('#pg-mode button[data-m="' + m + '"]'); }));
+    root.querySelector("#pg-period").onchange = (e) => { st.key = e.target.value; rerender(); refocus("#pg-period"); };
     // the re-render replaces the button that was used, so focus would fall to <body> — put it back on the new one;
     // at the boundary the used button comes back disabled, so focus the opposite step button (or the period select) instead
     const refocusStep = (used, other) => { const b = root.querySelector(used); if (b && !b.disabled) { b.focus(); return; } const o = root.querySelector(other); if (o && !o.disabled) { o.focus(); return; } const p = root.querySelector("#pg-period"); if (p) p.focus(); };
     root.querySelector("#pg-prev").onclick = () => { st.key = list[idx - 1]; rerender(); refocusStep("#pg-prev", "#pg-next"); };
     root.querySelector("#pg-next").onclick = () => { st.key = list[idx + 1]; rerender(); refocusStep("#pg-next", "#pg-prev"); };
     root.querySelector("#pg-pptx").onclick = () => (ATS.exportProgrammePptx ? ATS.exportProgrammePptx(last) : ATS.toast("Export not available", "err"));
-    root.querySelectorAll("#pg-tabs button").forEach((b) => (b.onclick = () => { st.tab = b.dataset.t; rerender(); }));
+    root.querySelectorAll("#pg-tabs button").forEach((b) => (b.onclick = () => { const t = b.dataset.t; st.tab = t; rerender(); refocus('#pg-tabs button[data-t="' + t + '"]'); }));
     root.querySelectorAll("[data-open]").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); open(el.dataset.open, el.dataset.page); }));
-    const kp = root.querySelector("#pg-kpi"); if (kp) kp.onchange = (e) => { st.kpi = e.target.value; rerender(); };
-    root.querySelectorAll("#pg-reg button").forEach((b) => (b.onclick = () => { st.reg = b.dataset.r; rerender(); }));
+    const kp = root.querySelector("#pg-kpi"); if (kp) kp.onchange = (e) => { st.kpi = e.target.value; rerender(); refocus("#pg-kpi"); };
+    root.querySelectorAll("#pg-reg button").forEach((b) => (b.onclick = () => { const r = b.dataset.r; st.reg = r; rerender(); refocus('#pg-reg button[data-r="' + r + '"]'); }));
     const q = root.querySelector("#pg-q"); if (q) q.oninput = (e) => { st.q = e.target.value; const pos = e.target.selectionStart; rerender(); const n = root.querySelector("#pg-q"); n.focus(); n.setSelectionRange(pos, pos); };
     U.wireExports(root, "programme-" + st.mode + "-" + st.key);
 
