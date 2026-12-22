@@ -609,7 +609,7 @@ test('theme: the dark / light toggle flips the whole app, persists across reload
   // toggle to dark from the sidebar
   await page.locator('#btn-theme').click();
   expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme'))).toBe('dark');
-  await expect(page.locator('#theme-label')).toHaveText('Light mode');   // offers the way back
+  await expect(page.locator('#theme-label')).toHaveText('Dark mode');   // #39: the label names the current mode (was the target, pre-cycle)
   const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   expect(bgDark).not.toBe(bgLight);
   // a card surface is dark, not white

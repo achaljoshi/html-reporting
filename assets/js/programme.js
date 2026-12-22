@@ -96,7 +96,7 @@
     const meta = K.metaByKey[st.kpi];
     const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [U.raw(`<button type="button" class="sx-open-link" data-open="${esc(r.name)}" data-page="${st.kpi}" style="font-weight:700">${ml(r.name)}</button>`), x.position, U.raw(R.chip(x.rag)), U.raw(U.deltaChip(x) || "—")]; }), { wrap: true });
     return `<div class="sx-toolbar"><label>KPI</label><select id="pg-kpi">${opts}</select><span class="sx-dim">${have.length} of ${rows.length} portfolios have data for ${ml(meta.name)}</span></div>
-      <div class="sx-chartbox" style="height:${Math.max(240, have.length * 34 + 60)}px"><canvas id="pg-cmp"></canvas></div>${tbl}`;
+      <div class="sx-chartbox" style="height:${Math.max(240, have.length * 34 + 60)}px"><canvas id="pg-cmp" role="img" aria-label="${esc(meta.name)} — chart by portfolio">${ml(meta.name)}: chart — the figures are in the table below.</canvas></div>${tbl}`;
   }
 
   function registers(rows) {

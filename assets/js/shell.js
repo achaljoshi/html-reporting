@@ -133,11 +133,14 @@
   async function boot() {
     $("#btn-load-program").onclick = () => shell.load("folder");
     $("#btn-refresh-program").onclick = () => shell.load("refresh");
-    const themeLabel = () => { const l = $("#theme-label"), b = $("#btn-theme"); if (!l || !b) return; const dark = ATS.theme.effective() === "dark"; l.textContent = dark ? "Light mode" : "Dark mode"; b.title = dark ? "Switch to light" : "Switch to dark"; b.classList.toggle("is-dark", dark); };
+    // #39: the button cycles Auto -> Dark -> Light and names the CURRENT mode (a cycle
+    // button is not a toggle, so no aria-pressed — the aria-label names the mode in
+    // force and the one a click selects next)
+    const themeLabel = () => { const l = $("#theme-label"), b = $("#btn-theme"); if (!l || !b) return; const mode = ATS.theme.get(), eff = ATS.theme.effective(); const cur = mode === "" ? `Auto (${eff})` : mode === "dark" ? "Dark" : "Light"; const next = mode === "" ? "Dark" : mode === "dark" ? "Light" : "Auto"; l.textContent = mode === "" ? `Theme: Auto (${eff})` : `${cur} mode`; b.title = `Switch to ${next} mode`; b.setAttribute("aria-label", `Theme: ${cur}. Switch to ${next} mode.`); b.classList.toggle("is-dark", eff === "dark"); };
     const tb = $("#btn-theme"); if (tb) tb.onclick = () => {
       // #29: flipping the theme re-renders the section mid-export — refuse
       if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
-      ATS.theme.toggle();
+      ATS.theme.cycle();
     };
     ATS.on("theme", themeLabel); themeLabel();
     // narrow-shell drawer (#35): the sidebar is off-canvas under 900px (style.css); the

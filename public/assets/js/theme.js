@@ -24,6 +24,10 @@
   T.effective = effective;           // "light" | "dark"
   T.set = function (v) { cur = v === "dark" || v === "light" ? v : ""; write(cur); apply(cur); ATS.emit("theme", effective()); redraw(); };
   T.toggle = () => T.set(effective() === "dark" ? "light" : "dark");
+  // three-state cycle for the sidebar button (#39): Auto -> Dark -> Light -> Auto, so the
+  // auto mode the app starts in stays reachable from the UI (toggle() alone strands it —
+  // once a user picked an explicit theme there was no way back to following the OS)
+  T.cycle = () => T.set(cur === "" ? "dark" : cur === "dark" ? "light" : "");
 
   // follow the OS live while in auto mode
   if (window.matchMedia) { try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!cur) { apply(cur); ATS.emit("theme", effective()); redraw(); } }); } catch (e) {} }
