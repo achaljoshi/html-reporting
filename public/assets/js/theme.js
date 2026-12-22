@@ -27,4 +27,11 @@
 
   // follow the OS live while in auto mode
   if (window.matchMedia) { try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (!cur) { apply(cur); ATS.emit("theme", effective()); redraw(); } }); } catch (e) {} }
+
+  // print artefacts are always light (#38): a browser print of a dark app flips the attribute
+  // directly for the print only — the stored preference (cur) is never touched — and restores
+  // it afterwards, the same rule the PDF export wrap follows
+  let printFlipped = false;
+  window.addEventListener("beforeprint", () => { if (effective() === "dark") { printFlipped = true; document.documentElement.setAttribute("data-theme", "light"); redraw(); } });
+  window.addEventListener("afterprint", () => { if (printFlipped) { printFlipped = false; apply(cur); redraw(); } });
 })();
