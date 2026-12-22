@@ -408,9 +408,11 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     expdash: () => downloadJson(D.exportObject(), "dashboards.json"),
     impdash: () => { const f = $("#ed-file"); if (f) { f.value = ""; f.click(); } },
   };
+  // controls whose activation re-renders lose their element — put focus back on the re-created equivalent (the sort/search pattern, generalised)
+  const refocus = (sel) => { const el = rootEl && rootEl.querySelector(sel); if (el) el.focus(); };
   function wire() {
     const r = rootEl, on = (sel, fn) => r.querySelectorAll(sel).forEach(fn);
-    const pf = $("#tm-pf"); if (pf) pf.onchange = () => { V.pf = pf.value; rerender(); };
+    const pf = $("#tm-pf"); if (pf) pf.onchange = () => { V.pf = pf.value; rerender(); refocus("#tm-pf"); };
     const pb = $("#tm-pull"); if (pb) pb.onclick = () => pull();
     const pa = $("#tm-pullall"); if (pa) pa.onclick = () => pull(true);
     const file = $("#tm-file");
@@ -419,13 +421,13 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     const eb = $("#tm-export"); if (eb) eb.onclick = () => T.download();
     const ts = $("#tm-toset"); if (ts) ts.onclick = () => ATS.shell.go("settings");
     const ex = $("#tm-errx"); if (ex) ex.onclick = () => { V.err = null; render(); };
-    on("[data-tab]", (b) => (b.onclick = () => { V.tab = b.dataset.tab; if (V.tab !== "cases") { /* keep filters across tabs */ } render(); }));
+    on("[data-tab]", (b) => (b.onclick = () => { const t = b.dataset.tab; V.tab = t; if (V.tab !== "cases") { /* keep filters across tabs */ } render(); refocus('[data-tab="' + t + '"]'); }));
     on("[data-filter]", (b) => (b.onclick = () => { try { setFilter(JSON.parse(b.dataset.filter)); } catch (e) { /* ignore */ } }));
-    on("[data-mapby]", (b) => (b.onclick = () => { V.mapBy = b.dataset.mapby; render(); }));
-    on("[data-board]", (b) => (b.onclick = () => switchBoard(b.dataset.board)));
+    on("[data-mapby]", (b) => (b.onclick = () => { const m = b.dataset.mapby; V.mapBy = m; render(); refocus('[data-mapby="' + m + '"]'); }));
+    on("[data-board]", (b) => (b.onclick = () => { const id = b.dataset.board; switchBoard(id); refocus('[data-board="' + id + '"]'); }));
     on("[data-act]", (b) => (b.onclick = (ev) => { if (b.tagName === "A") ev.preventDefault(); return ACT[b.dataset.act] ? ACT[b.dataset.act]() : null; }));
     on("[data-sort]", (el) => (el.onclick = () => { const k = el.dataset.sort; V.sort = { k, dir: V.sort.k === k ? -V.sort.dir : 1 }; rerender(); const b = rootEl && rootEl.querySelector('button.tm-sort[data-sort="' + k + '"]'); if (b) b.focus(); }));
-    on("select[data-f]", (s) => (s.onchange = () => { V.f = Object.assign({}, V.f, { [s.dataset.f]: s.value || undefined }); rerender(); }));
+    on("select[data-f]", (s) => (s.onchange = () => { const k = s.dataset.f; V.f = Object.assign({}, V.f, { [k]: s.value || undefined }); rerender(); refocus('select[data-f="' + k + '"]'); }));
     const ed = $("#tm-boards .tm-editor");
     if (ed) {
       ed.oninput = ed.onchange = (e) => { if (e.target && e.target.id === "ed-name") { const h = ed.querySelector("h3"); if (h) h.textContent = e.target.value || "Dashboard"; } updatePreview(); };

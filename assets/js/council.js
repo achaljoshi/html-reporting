@@ -69,7 +69,8 @@
       draw(root) {
         const cl = root.querySelector(".sx-hero .clamp");
         if (cl) cl.onclick = () => { const open = cl.classList.toggle("open"); cl.setAttribute("aria-expanded", open ? "true" : "false"); };
-        root.querySelectorAll("#" + env.prefix + "sc-mode button").forEach((b) => (b.onclick = () => { env.state.scMode = b.dataset.m; env.rerender(); }));
+        // the re-render rebuilds the whole section (this stage element included), so the replacement toggle is looked up in the document, not via this draw's root
+        root.querySelectorAll("#" + env.prefix + "sc-mode button").forEach((b) => (b.onclick = () => { const m = b.dataset.m; env.state.scMode = m; env.rerender(); const nb = document.querySelector("#" + env.prefix + "sc-mode button[data-m=\"" + m + "\"]"); if (nb) nb.focus(); }));
         root.querySelectorAll(".sx-tile").forEach((t) => (t.onclick = () => env.open(t.dataset.kpi)));
       },
     };
@@ -160,7 +161,8 @@
       const env = { data, raid: store.raid, poap: store.poap, period, all, prefix: cfg.id + "-", state, store,
         // #29: drill-ins and the scorecard mode toggle re-render the section — refused while a PDF export runs (the export loop uses sec.go directly, never these)
         rerender: () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.render(); },
-        open: (page) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(page); } };
+        // drill-ins land focus on the target page's rail button, exactly like rail-button navigation does
+        open: (page) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(page, { focusRail: true }); } };
       env.ctx = env;
       const pages = cfg.pages(env);
       if (!state.page || !pages.some((p) => p.id === state.page)) state.page = pages[0].id;
@@ -214,9 +216,13 @@
       ms.querySelectorAll('input[type="checkbox"]').forEach((cb) => (cb.onchange = () => {
         const on = Array.from(ms.querySelectorAll('input[type="checkbox"]:checked')).map((x) => x.value);
         if (!on.length) { cb.checked = true; ATS.toast("Keep at least one " + noun + " ticked"); return; }      // never an empty selection
+        const v = cb.value;
         setKeys(on);
+        // setKeys re-rendered the section, rebuilding the still-open popover — put focus back on the re-created checkbox for this period
+        const again = Array.from(root.querySelectorAll("#" + env.prefix + "ms input[type=\"checkbox\"]")).find((x) => x.value === v);
+        if (again) again.focus();
       }));
-      ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => setKeys(b.dataset.q === "all" ? list : b.dataset.q === "latest" ? list.slice(-1) : list.slice(-(b.dataset.q === "last3" ? 3 : 4)))));
+      ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { const q = b.dataset.q; setKeys(q === "all" ? list : q === "latest" ? list.slice(-1) : list.slice(-(q === "last3" ? 3 : 4))); const again = root.querySelector("#" + env.prefix + "ms [data-q=\"" + q + "\"]"); if (again) again.focus(); }));
       if (!sec._outside) { sec._outside = true; document.addEventListener("click", () => { if (state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; const b = root.querySelector(".ms-btn"); if (b) b.setAttribute("aria-expanded", "false"); } } }); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; } } }); }
       // previous / next move the whole selection one step (a single pick moves by one)
       const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); const b = root.querySelector("#" + env.prefix + (dir < 0 ? "prev" : "next")); if (b && !b.disabled) b.focus(); else { const o = root.querySelector("#" + env.prefix + (dir < 0 ? "next" : "prev")); if (o && !o.disabled) o.focus(); else { const p = root.querySelector("#" + env.prefix + "period"); if (p) p.focus(); } } } };
