@@ -164,6 +164,32 @@ test('a script planted in an email body does not execute, even though the frame 
   await expect(page.locator('#att-viewer.open')).toHaveCount(0);
 });
 
+test('downloads: a heavily non-ASCII subject and attachment name keep an ASCII name + extension (#39)', async ({ page }) => {
+  // In a non-UTF-8 browser locale a download name carrying non-ASCII collapses to plain "download" with no
+  // extension; safeName transliterates, so the name survives in every locale. Planted via evaluate (as the
+  // security test does) so the protected sample workbooks are untouched.
+  await open(page);
+  await page.evaluate(() => {
+    const em = { subject: 'Réunion d’équipe — café ☕', from: { name: 'Renée', email: 'r@b.c' }, to: [], cc: [], date: '2026-01-01T00:00:00Z', bodyText: 'x', bodyHtml: '<p>x</p>', headers: '',
+      attachments: [{ name: 'Łódź résumé ☕.png', mime: 'image/png', size: 70, b64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==' }] };
+    ATS.att.registry.unicode = { id: 'unicode', name: 'unicode.msg', kind: 'msg', mime: 'application/vnd.ms-outlook', size: 5, b64: 'AAAA', email: em, owner: 'Test note', sheet: 'Notes', row: 1, portfolio: 'Self Assessment' };
+    ATS.att.open(['unicode'], { label: 'Test note' });
+  });
+  const viewer = page.locator('#att-viewer.open');
+  const [eml] = await Promise.all([page.waitForEvent('download'), viewer.locator('[data-dl="eml"]').click()]);
+  expect(eml.suggestedFilename()).toMatch(/^[\x00-\x7f]+$/);                 // pure ASCII, so no locale can collapse it
+  expect(eml.suggestedFilename()).toContain('Reunion');                      // a readable stem survives
+  expect(eml.suggestedFilename()).toMatch(/\.eml$/);                         // …and so does the extension
+  await viewer.locator('.att-file button[data-nest]').first().click();
+  const [att] = await Promise.all([page.waitForEvent('download'), viewer.locator('.att-top [data-dl="orig"]').click()]);
+  expect(att.suggestedFilename()).toMatch(/^[\x00-\x7f]+$/);
+  expect(att.suggestedFilename()).toContain('Lodz resume');
+  expect(att.suggestedFilename()).toMatch(/\.png$/);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#att-viewer.open')).toHaveCount(0);
+});
+
 test('viewer traps Tab focus inside the dialog and returns focus to the chip on close', async ({ page }) => {
   const errors = await open(page);
   await monthlyPage(page, 'risks');

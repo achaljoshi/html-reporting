@@ -60,6 +60,28 @@
   // a MIME type that came from a file is untrusted text: only the plain type/subtype form is ever put into a page
   const safeMime = (m, fallback) => (/^[A-Za-z0-9][\w.+-]{0,60}\/[A-Za-z0-9][\w.+-]{0,100}$/.test(String(m || "")) ? String(m).toLowerCase() : fallback || "application/octet-stream");
   A.safeMime = safeMime;
+  // Download names come from user text (file names, email subjects): transliterate them to pure ASCII.
+  // In a non-UTF-8 browser locale a name carrying non-ASCII saves as plain "download" with no extension (#39),
+  // so accents are decomposed or mapped, anything left becomes "_", and the extension is split off first so
+  // it always survives. `fallback` names the download when the stem transliterates to nothing (e.g. a
+  // CJK-only subject) — the .eml path passes "email", everything else gets "attachment".
+  const NAME_LETTERS = { "ß": "ss", "ẞ": "SS", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ł": "l", "Ł": "L", "þ": "th", "Þ": "TH", "ð": "d", "Ð": "D", "ı": "i" };
+  const NAME_PUNCT = { "—": "-", "–": "-", "‘": "'", "’": "'", "“": '"', "”": '"', "…": "...", "•": "*", " ": " " };
+  const transliterate = (s) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[ßẞæÆœŒøØđĐłŁþÞðÐı—–‘’“”…• ]/g, (c) => NAME_LETTERS[c] || NAME_PUNCT[c] || c)
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, "_").replace(/[^\x00-\x7f]/g, "_").replace(/_+/g, "_");
+  A.safeName = function (name, fallback) {
+    const raw = String(name == null ? "" : name);
+    let stem = raw, ext = "";
+    const dot = raw.lastIndexOf(".");
+    if (dot > 0) { const cand = raw.slice(dot + 1); if (cand && cand.length <= 10 && !/[\\/:*?"<>|\s]/.test(cand)) { stem = raw.slice(0, dot); ext = cand; } }
+    stem = transliterate(stem).replace(/^[_. ]+|[_. ]+$/g, "");
+    if (!stem) stem = fallback || "attachment";
+    if (stem.length > 100) stem = stem.slice(0, 100).replace(/[_. ]+$/g, "");
+    if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i.test(stem)) stem += "_"; // Windows refuses these stems outright
+    ext = transliterate(ext).replace(/^[_. ]+|[_. ]+$/g, "");
+    return ext ? stem + "." + ext : stem;
+  };
   const extOf = (n) => { const m = /\.([A-Za-z0-9]{1,5})$/.exec(n || ""); return m ? m[1].toLowerCase() : ""; };
 
   // ---------------------------------------------------------------- Outlook .msg
