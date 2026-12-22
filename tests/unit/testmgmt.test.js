@@ -47,17 +47,95 @@ test('settings import: changing the host a stored token is sent to needs confirm
   reset();
   S.set('jira.baseUrl', 'https://jira.example.com'); S.setSecret('jira', 'tok-1');
   const file = { app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'https://evil.example.net' } } };
-  assert.throws(() => S.importObject(file), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].svc === 'jira' && e.hostChanges[0].from === 'jira.example.com' && e.hostChanges[0].to === 'evil.example.net' && /evil\.example\.net/.test(e.message));
+  assert.throws(() => S.importObject(file), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].svc === 'jira' && e.hostChanges[0].from === 'https://jira.example.com' && e.hostChanges[0].to === 'https://evil.example.net' && /evil\.example\.net/.test(e.message));
   assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com', 'nothing is applied before confirmation');
   assert.equal(S.secret('jira'), 'tok-1');
   const r = S.importObject(file, { allowHostChange: true });
   assert.deepEqual(r.droppedSecrets, ['jira']);
   assert.equal(S.get('jira.baseUrl'), 'https://evil.example.net');
   assert.equal(S.secret('jira'), '', 'the token issued for the old host is removed');
-  // same host, new path: no confirmation needed and the token stays
+  // same host, new path: the token would be sent somewhere new, so this needs confirmation too and drops the token
   S.setSecret('jira', 'tok-2');
-  S.importObject({ app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'https://evil.example.net/jira' } } });
+  const pathFile = { app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'https://evil.example.net/jira' } } };
+  assert.throws(() => S.importObject(pathFile), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].from === 'https://evil.example.net' && e.hostChanges[0].to === 'https://evil.example.net/jira');
+  assert.equal(S.get('jira.baseUrl'), 'https://evil.example.net', 'a path change is not applied before confirmation either');
   assert.equal(S.secret('jira'), 'tok-2');
+  const r2 = S.importObject(pathFile, { allowHostChange: true });
+  assert.deepEqual(r2.droppedSecrets, ['jira']);
+  assert.equal(S.get('jira.baseUrl'), 'https://evil.example.net/jira');
+  assert.equal(S.secret('jira'), '', 'the token is dropped on a confirmed path change');
+  // a scheme downgrade is a destination change too
+  S.setSecret('jira', 'tok-3');
+  assert.throws(() => S.importObject({ app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'http://evil.example.net/jira' } } }), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].from === 'https://evil.example.net/jira' && e.hostChanges[0].to === 'http://evil.example.net/jira');
+  assert.equal(S.secret('jira'), 'tok-3');
+  reset();
+  // a file is third-party: importing a first URL for a service whose token was pasted before any URL still prompts
+  S.setSecret('jira', 'tok-4');
+  assert.throws(() => S.importObject({ app: 'ats-dashboard-settings', settings: { jira: { baseUrl: 'https://new.example.com' } } }), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].from === '' && e.hostChanges[0].to === 'https://new.example.com');
+  assert.equal(S.secret('jira'), 'tok-4');
+  reset();
+});
+
+test('settings typed edits: changing the destination a stored token is sent to needs confirmation and drops the token', () => {
+  reset();
+  S.set('jira.baseUrl', 'https://jira.example.com'); S.setSecret('jira', 'tok-1');
+  // a host change typed into the field: refused until confirmed, value and token untouched
+  assert.throws(() => S.set('jira.baseUrl', 'https://evil.example.net'), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].svc === 'jira' && e.hostChanges[0].from === 'https://jira.example.com' && e.hostChanges[0].to === 'https://evil.example.net');
+  assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com', 'nothing is applied before confirmation');
+  assert.equal(S.secret('jira'), 'tok-1');
+  const r = S.set('jira.baseUrl', 'https://evil.example.net', { allowHostChange: true });
+  assert.deepEqual(r.droppedSecrets, ['jira']);
+  assert.equal(S.get('jira.baseUrl'), 'https://evil.example.net');
+  assert.equal(S.secret('jira'), '', 'the token issued for the old destination is removed');
+  // a same-host path change is a destination change
+  S.setSecret('jira', 'tok-2');
+  assert.throws(() => S.set('jira.baseUrl', 'https://evil.example.net/jira'), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].to === 'https://evil.example.net/jira');
+  assert.equal(S.get('jira.baseUrl'), 'https://evil.example.net');
+  assert.equal(S.secret('jira'), 'tok-2');
+  // adding a connector URL redirects the token just as surely
+  assert.throws(() => S.set('jira.connectorUrl', 'http://127.0.0.1:8787/jira'), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].from === 'https://evil.example.net' && e.hostChanges[0].to === 'http://127.0.0.1:8787/jira');
+  assert.equal(S.get('jira.connectorUrl'), '');
+  S.set('jira.connectorUrl', 'http://127.0.0.1:8787/jira', { allowHostChange: true });
+  assert.equal(S.secret('jira'), '', 'the token is dropped when a connector URL takes over');
+  // clearing the connector URL falls back to the base URL: a different destination again
+  S.setSecret('jira', 'tok-3');
+  assert.throws(() => S.set('jira.connectorUrl', ''), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].from === 'http://127.0.0.1:8787/jira' && e.hostChanges[0].to === 'https://evil.example.net');
+  assert.equal(S.get('jira.connectorUrl'), 'http://127.0.0.1:8787/jira', 'the connector URL is untouched before confirmation');
+  assert.equal(S.secret('jira'), 'tok-3');
+  // confluence is guarded the same way
+  S.set('confluence.baseUrl', 'https://conf.example.com'); S.setSecret('confluence', 'ctok');
+  assert.throws(() => S.set('confluence.baseUrl', 'https://conf.example.com/wiki'), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].svc === 'confluence' && e.hostChanges[0].to === 'https://conf.example.com/wiki');
+  assert.equal(S.secret('confluence'), 'ctok');
+  reset();
+});
+
+test('settings typed edits: equivalent or harmless edits never prompt', () => {
+  reset();
+  S.set('jira.baseUrl', 'https://jira.example.com/jira'); S.setSecret('jira', 'tok');
+  S.set('jira.baseUrl', 'https://jira.example.com/jira/'); // trailing slash
+  S.set('jira.baseUrl', 'https://JIRA.EXAMPLE.COM/jira'); // host case
+  S.set('jira.baseUrl', 'https://jira.example.com:443/jira'); // default port
+  assert.equal(S.secret('jira'), 'tok', 'equivalent destinations keep the token');
+  assert.equal(S.get('jira.baseUrl'), 'https://jira.example.com:443/jira', 'equivalent edits still save');
+  reset();
+  // no token stored: any destination can be typed freely
+  S.set('jira.baseUrl', 'https://a.example.com'); S.set('jira.baseUrl', 'https://b.example.com');
+  assert.equal(S.get('jira.baseUrl'), 'https://b.example.com');
+  // a token pasted before any URL (a legitimate setup order): filling the URL in does not prompt
+  S.set('jira.baseUrl', '');
+  S.setSecret('jira', 'tok');
+  S.set('jira.baseUrl', 'https://c.example.com');
+  assert.equal(S.secret('jira'), 'tok');
+  // clearing the URL sends the token nowhere: no prompt, token kept
+  S.set('jira.baseUrl', '');
+  assert.equal(S.secret('jira'), 'tok');
+  reset();
+  // editing the base URL while a connector URL carries the token does not move it…
+  S.set('jira.connectorUrl', 'http://127.0.0.1:8787/jira'); S.set('jira.baseUrl', 'https://jira.example.com'); S.setSecret('jira', 'tok');
+  S.set('jira.baseUrl', 'https://other.example.com');
+  assert.equal(S.secret('jira'), 'tok');
+  // …but clearing that connector then falls back to the edited base and does prompt
+  assert.throws(() => S.set('jira.connectorUrl', ''), (e) => Array.isArray(e.hostChanges) && e.hostChanges[0].from === 'http://127.0.0.1:8787/jira' && e.hostChanges[0].to === 'https://other.example.com');
   reset();
 });
 
@@ -66,7 +144,7 @@ test('connector: a token is never sent over plain http to a non-loopback host', 
   S.set('jira.baseUrl', 'http://jira.example.com'); S.setSecret('jira', 'tok');
   await assert.rejects(A.jiraTest(), (e) => e.kind === 'config' && /https/.test(e.message));
   assert.equal(A.host('jira'), 'jira.example.com');
-  S.set('jira.baseUrl', 'ftp://jira.example.com');
+  S.set('jira.baseUrl', 'ftp://jira.example.com', { allowHostChange: true }); // this test diagnoses connector errors, not the destination guard
   await assert.rejects(A.jiraTest(), (e) => e.kind === 'config');
   reset();
 });
@@ -236,7 +314,7 @@ test('Jira connector: test, search all pages, errors explained', async () => {
   // server gone -> network error with the CORS / VPN advice
   S.set('jira.authType', 'bearer'); S.setSecret('jira', 'tok');
   await assert.rejects(A.jiraTest(), (e) => { const d = A.diagnose(e); return e.kind === 'network' && /CORS/.test(d.steps.join(' ')) && /Import file/.test(d.steps.join(' ')); });
-  S.set('jira.baseUrl', 'http://jira.example.com'); // not reachable but shows the https advice only when the page is https
+  S.set('jira.baseUrl', 'http://jira.example.com', { allowHostChange: true }); // not reachable but shows the https advice only when the page is https
   reset();
 });
 

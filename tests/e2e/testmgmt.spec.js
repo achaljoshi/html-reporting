@@ -69,6 +69,40 @@ test('Settings: connection test, field discovery, Confluence test; the token is 
   expect(errors).toEqual([]);
 });
 
+test('Settings: changing the Jira address with a token saved asks first; cancelling reverts, accepting drops the token', async ({ page }) => {
+  const errors = await open(page);
+  await configureJira(page, base, 'good-token');
+  await page.reload(); await page.waitForSelector('.nav-item'); await nav(page, 'settings'); // re-render so the token box shows the saved state
+  const url = page.locator('[data-path="jira.baseUrl"]');
+  const secret = page.locator('[data-secret="jira"]');
+  await expect(secret).toHaveAttribute('placeholder', /saved for this session/);
+  const answer = (accept) => Promise.race([new Promise((resolve) => page.once('dialog', async (d) => { const m = d.message(); if (accept) await d.accept(); else await d.dismiss(); resolve(m); })), page.waitForTimeout(5000).then(() => '')]);
+  const commit = () => page.locator('[data-path="jira.jql"]').click(); // leaving the field commits it
+  // cancel: the dialog names old -> new, the field reverts and the stored settings still hold the old address
+  const dismissed = answer(false);
+  await url.fill('https://elsewhere.example.com');
+  await commit();
+  const msg = await dismissed;
+  expect(msg).toContain(base);
+  expect(msg).toContain('https://elsewhere.example.com');
+  await expect(url).toHaveValue(base);
+  await expect(secret).toHaveAttribute('placeholder', /saved for this session/);
+  expect(await page.evaluate(() => localStorage.getItem('ats_settings_v1'))).toContain('127.0.0.1');
+  // accept: the new address is stored, the token is dropped and its box asks for a fresh paste
+  const accepted = answer(true);
+  await url.fill('https://elsewhere.example.com');
+  await commit();
+  await accepted;
+  await expect(url).toHaveValue('https://elsewhere.example.com');
+  await expect(secret).toHaveAttribute('placeholder', 'Paste token here');
+  await expect(page.locator('#ats-toast')).toContainText('Re-enter your Jira token');
+  // and it survives a reload, still with no token
+  await page.reload(); await page.waitForSelector('.nav-item'); await nav(page, 'settings');
+  await expect(page.locator('[data-path="jira.baseUrl"]')).toHaveValue('https://elsewhere.example.com');
+  await expect(page.locator('[data-secret="jira"]')).toHaveAttribute('placeholder', 'Paste token here');
+  expect(errors).toEqual([]);
+});
+
 test('a Jira that blocks the browser (no CORS) gets a plain-English explanation with the fix', async ({ page }) => {
   const blocked = createServer({ token: 'good-token', cors: false }), b = 'http://127.0.0.1:' + (await blocked.listen(0));
   try {
