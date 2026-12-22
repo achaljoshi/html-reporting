@@ -129,10 +129,33 @@ test('viewer announces the current item in a live region as you step through ite
 
 // ------------------------------------------------------------------ PR-34b: drill-ins & focus restore
 
+test('RAG History KPI names are buttons: Enter opens that KPI page', async ({ page }) => {
+  const errors = await open(page);
+  await monthlyPage(page, 'history');
+  const name = page.locator('#m-stage td.topic button[data-kpi]').first();
+  const key = await name.getAttribute('data-kpi');
+  await name.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#m-rail button[data-page="' + key + '"]')).toHaveClass(/active/);
+  expect(errors).toEqual([]);
+});
+
+test('council rail buttons keep focus when activated with Enter', async ({ page }) => {
+  const errors = await open(page);
+  await monthlyPage(page, 'scorecard');
+  const target = page.locator('#m-rail button[data-page="history"]');
+  await target.focus();
+  await page.keyboard.press('Enter');
+  await expect(target).toHaveClass(/active/);
+  await expect(target).toBeFocused();                                          // the re-render must not drop focus to <body>
+  expect(errors).toEqual([]);
+});
+
 test('programme heat-map name and KPI dot are buttons: Enter drills into that portfolio KPI page', async ({ page }) => {
   const errors = await open(page);
   await page.locator('.nav-item[data-view="programme"]').click();
   const dot = page.locator('#pg-body button.sx-cellrag[data-open][data-page="execution"]').first();
+  await expect(dot).toHaveAttribute('aria-label', await dot.getAttribute('title'));   // screen-reader name is the full "<portfolio> — <KPI>: <position>", not the single letter
   await dot.focus();
   await page.keyboard.press('Enter');
   await expect(page.locator('#m-rail button[data-page="execution"]')).toHaveClass(/active/);
@@ -231,10 +254,25 @@ test('test-case sort headers are buttons and the sorted column carries aria-sort
   await page.keyboard.press('Enter');
   expect(await firstKey()).toContain('ZZ-1');                                   // High < Low < Medium
   await expect(page.locator('.tm-table th[aria-sort="ascending"] button.tm-sort[data-sort="priority"]')).toHaveCount(1);
-  await prio.focus();                                                           // the sort re-render replaced the button; focus it again
+  await expect(prio).toBeFocused();                                             // the sort re-render hands focus back to the new sort button
   await page.keyboard.press('Enter');
   expect(await firstKey()).toContain('ZZ-3');                                   // descending: Medium first
   await expect(page.locator('.tm-table th[aria-sort="descending"] button.tm-sort[data-sort="priority"]')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});
+
+test('programme period stepping at the boundary moves focus to the other step button, not <body>', async ({ page }) => {
+  const errors = await open(page);
+  await page.locator('.nav-item[data-view="programme"]').click();
+  const prev = page.locator('#pg-prev');
+  await expect(prev).toBeEnabled();
+  await prev.focus();
+  for (let i = 0; i < 60 && (await prev.isEnabled()); i++) {                    // step back to the first period; focus must never fall to <body>
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  }
+  await expect(prev).toBeDisabled();
+  await expect(page.locator('#pg-next')).toBeFocused();                         // the button just used is disabled: focus lands on the opposite step button
   expect(errors).toEqual([]);
 });
 
@@ -244,6 +282,7 @@ test('dashboard editor cancel and save return focus to the Edit dashboard button
   const editBtn = page.locator('#tm-boards [data-act="editboard"]');
   await editBtn.click();
   await expect(page.locator('.tm-editor')).toBeVisible();
+  await expect(page.locator('#ed-name')).toBeFocused();                         // opening the editor moves focus into it, like New dashboard does
   await page.locator('[data-act="edcancel"]').click();
   await expect(page.locator('.tm-editor')).toHaveCount(0);
   await expect(editBtn).toBeFocused();

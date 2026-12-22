@@ -92,7 +92,7 @@
     const cols = keys.map((k) => ({ k, res: K.computeAll(env.data, isMonth ? K.monthPeriod(k) : K.weekPeriod(k), { raid: env.raid, withPrev: false }) }));
     const scored = K.KPI_META.filter((m) => !m.extra || o.extra);
     const head = cols.map((c) => `<th>${ml(isMonth ? D.fmtMonth(c.k, false) : D.fmt(c.k, false))}</th>`).join("");
-    const body = scored.map((m) => `<tr><td class="topic" style="cursor:pointer" data-kpi="${m.key}">${ml(m.name)}</td>${cols.map((c) => {
+    const body = scored.map((m) => `<tr><td class="topic"><button type="button" class="sx-open-link" data-kpi="${m.key}">${ml(m.name)}</button></td>${cols.map((c) => {
       const r = c.res.byKey[m.key];
       return `<td><span class="sx-cellrag" style="background:${R.color(r.rag)}" title="${esc(m.name + " — " + (isMonth ? D.fmtMonth(c.k) : "W/E " + D.fmt(c.k)) + ": " + r.position)}">${U.ragLetter(r.rag)}</span></td>`;
     }).join("")}</tr>`).join("");
@@ -200,7 +200,7 @@
       });
       rail.innerHTML = rh;
       // #29: rail buttons are user navigation — refused while a PDF export runs (sec.go itself stays unguarded; the export loop drives it)
-      rail.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(b.dataset.page); }));
+      rail.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(b.dataset.page, { focusRail: true }); }));
 
       // controls
       // #29: setKeys is the choke point for the period tick-boxes and the Latest/Last 3/Last 4/All quick buttons — refused while a PDF export runs, so the selection cannot change mid-export
@@ -219,7 +219,7 @@
       ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => setKeys(b.dataset.q === "all" ? list : b.dataset.q === "latest" ? list.slice(-1) : list.slice(-(b.dataset.q === "last3" ? 3 : 4)))));
       if (!sec._outside) { sec._outside = true; document.addEventListener("click", () => { if (state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; const b = root.querySelector(".ms-btn"); if (b) b.setAttribute("aria-expanded", "false"); } } }); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; } } }); }
       // previous / next move the whole selection one step (a single pick moves by one)
-      const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); const b = root.querySelector("#" + env.prefix + (dir < 0 ? "prev" : "next")); if (b && !b.disabled) b.focus(); } };
+      const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); const b = root.querySelector("#" + env.prefix + (dir < 0 ? "prev" : "next")); if (b && !b.disabled) b.focus(); else { const o = root.querySelector("#" + env.prefix + (dir < 0 ? "next" : "prev")); if (o && !o.disabled) o.focus(); else { const p = root.querySelector("#" + env.prefix + "period"); if (p) p.focus(); } } } };
       root.querySelector("#" + env.prefix + "prev").onclick = () => shift(-1);
       root.querySelector("#" + env.prefix + "next").onclick = () => shift(1);
       root.querySelector("#" + env.prefix + "pptx").onclick = () => (ATS.exportPptx ? ATS.exportPptx(cfg.kind, env, pages) : ATS.toast("PowerPoint export not available", "err"));

@@ -69,7 +69,7 @@
     return `<div class="table-wrap"><table class="sx-matrix sx-hm"><thead><tr><th style="text-align:left">Portfolio</th><th>Overall</th>${cols.map((c) => `<th class="sx-vh" title="${esc(c.name)}"><span>${SHORT[c.key]}</span></th>`).join("")}</tr></thead><tbody>
       ${sorted.map((r) => `<tr><td class="topic"><button type="button" class="sx-open-link" data-open="${esc(r.name)}">${ml(r.name)}</button></td>
         <td><span class="sx-cellrag" style="background:${R.color(r.all.overall.rag)}" title="Overall ${esc(r.all.overall.rag)}${r.all.overall.declared ? " (declared)" : ""}">${U.ragLetter(r.all.overall.rag)}</span></td>
-        ${cols.map((c) => { const x = kpi(r, c.key); return `<td><button type="button" class="sx-cellrag" data-open="${esc(r.name)}" data-page="${c.key}" style="background:${R.color(x.rag)}" title="${esc(r.name + " — " + c.name + ": " + x.position)}">${U.ragLetter(x.rag)}</button></td>`; }).join("")}</tr>`).join("")}
+        ${cols.map((c) => { const x = kpi(r, c.key); return `<td><button type="button" class="sx-cellrag" data-open="${esc(r.name)}" data-page="${c.key}" style="background:${R.color(x.rag)}" title="${esc(r.name + " — " + c.name + ": " + x.position)}" aria-label="${esc(r.name + " — " + c.name + ": " + x.position)}">${U.ragLetter(x.rag)}</button></td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div>
       <p class="sx-empty-note">One row per portfolio, one column per KPI — each dot recalculated from that portfolio's own weekly workbook as of the end of the selected period. Click a dot to open that KPI page for that portfolio.</p>`;
   }
@@ -160,9 +160,11 @@
     const rerender = () => P.render();
     root.querySelectorAll("#pg-mode button").forEach((b) => (b.onclick = () => { st.mode = b.dataset.m; st.key = null; rerender(); }));
     root.querySelector("#pg-period").onchange = (e) => { st.key = e.target.value; rerender(); };
-    // the re-render replaces the button that was used, so focus would fall to <body> — put it back on the new one
-    root.querySelector("#pg-prev").onclick = () => { st.key = list[idx - 1]; rerender(); const b = root.querySelector("#pg-prev"); if (b && !b.disabled) b.focus(); };
-    root.querySelector("#pg-next").onclick = () => { st.key = list[idx + 1]; rerender(); const b = root.querySelector("#pg-next"); if (b && !b.disabled) b.focus(); };
+    // the re-render replaces the button that was used, so focus would fall to <body> — put it back on the new one;
+    // at the boundary the used button comes back disabled, so focus the opposite step button (or the period select) instead
+    const refocusStep = (used, other) => { const b = root.querySelector(used); if (b && !b.disabled) { b.focus(); return; } const o = root.querySelector(other); if (o && !o.disabled) { o.focus(); return; } const p = root.querySelector("#pg-period"); if (p) p.focus(); };
+    root.querySelector("#pg-prev").onclick = () => { st.key = list[idx - 1]; rerender(); refocusStep("#pg-prev", "#pg-next"); };
+    root.querySelector("#pg-next").onclick = () => { st.key = list[idx + 1]; rerender(); refocusStep("#pg-next", "#pg-prev"); };
     root.querySelector("#pg-pptx").onclick = () => (ATS.exportProgrammePptx ? ATS.exportProgrammePptx(last) : ATS.toast("Export not available", "err"));
     root.querySelectorAll("#pg-tabs button").forEach((b) => (b.onclick = () => { st.tab = b.dataset.t; rerender(); }));
     root.querySelectorAll("[data-open]").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); open(el.dataset.open, el.dataset.page); }));

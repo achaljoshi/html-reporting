@@ -206,9 +206,10 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
   function saveEditor(thenPull) {
     const d = readEditor();
     if (!d.name.trim()) { ATS.toast("Give the dashboard a name", "err"); return; }
-    const saved = D.save(d); V.edit = null; D.setActive(saved.id); T.use(saved.id); render(); focusEditBtn();
+    const saved = D.save(d); V.edit = null; D.setActive(saved.id); T.use(saved.id); render();
+    // a pull re-renders again (start and finally), which would destroy the restored focus — re-focus once it settles
+    if (thenPull) pull().then(focusEditBtn); else focusEditBtn();
     ATS.toast(`Saved "${saved.name}". ${T.state.cases.length && !thenPull ? "Pull again to apply changes to the data." : ""}`, "ok");
-    if (thenPull) pull();
   }
   async function findLabels() {
     const q = val("ed-lq").trim();
@@ -388,7 +389,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     clear: () => { V.f = {}; rerender(); },
     csv: () => downloadCsv(T.filter(scope(), V.f), "ATS_test_cases.csv"),
     newboard: () => { V.edit = D.create(); V.isNew = true; V.hints = []; V.hintMsg = ""; render(); const e = $("#ed-name"); if (e) { e.focus(); e.select(); } },
-    editboard: () => { V.edit = JSON.parse(JSON.stringify(D.active())); V.isNew = false; V.hints = []; V.hintMsg = ""; render(); const e = $("#tm-boards .tm-editor"); if (e) e.scrollIntoView({ behavior: "smooth", block: "nearest" }); },
+    editboard: () => { V.edit = JSON.parse(JSON.stringify(D.active())); V.isNew = false; V.hints = []; V.hintMsg = ""; render(); const n = $("#ed-name"); if (n) { n.focus(); n.select(); } const e = $("#tm-boards .tm-editor"); if (e) e.scrollIntoView({ behavior: "smooth", block: "nearest" }); },
     edcancel: () => { V.edit = null; render(); focusEditBtn(); },
     edsave: () => saveEditor(false),
     edsavepull: () => saveEditor(true),
@@ -414,7 +415,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     on("[data-mapby]", (b) => (b.onclick = () => { V.mapBy = b.dataset.mapby; render(); }));
     on("[data-board]", (b) => (b.onclick = () => switchBoard(b.dataset.board)));
     on("[data-act]", (b) => (b.onclick = (ev) => { if (b.tagName === "A") ev.preventDefault(); return ACT[b.dataset.act] ? ACT[b.dataset.act]() : null; }));
-    on("[data-sort]", (th) => (th.onclick = () => { const k = th.dataset.sort; V.sort = { k, dir: V.sort.k === k ? -V.sort.dir : 1 }; rerender(); }));
+    on("[data-sort]", (el) => (el.onclick = () => { const k = el.dataset.sort; V.sort = { k, dir: V.sort.k === k ? -V.sort.dir : 1 }; rerender(); const b = rootEl && rootEl.querySelector('button.tm-sort[data-sort="' + k + '"]'); if (b) b.focus(); }));
     on("select[data-f]", (s) => (s.onchange = () => { V.f = Object.assign({}, V.f, { [s.dataset.f]: s.value || undefined }); rerender(); }));
     const ed = $("#tm-boards .tm-editor");
     if (ed) {
