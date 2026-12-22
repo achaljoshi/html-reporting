@@ -164,8 +164,8 @@ table.data-table.sx-raid-table td{vertical-align:top;}
 .sx-filechips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px;}
 @media print{.sx-rail,.sx-foot-btns,.sx-controls{display:none !important;}.sx-layout{grid-template-columns:1fr;}.sx-slide{break-inside:avoid;box-shadow:none;}}
 
-.sx-hero p.clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;}
-.sx-hero p.clamp.open{display:block;}
+.sx-hero .clamp{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;background:none;border:0;padding:0;margin:0;text-align:left;font:inherit;font-size:13px;color:#c8d6f5;line-height:1.5;max-width:720px;}
+.sx-hero .clamp.open{display:block;}
 
 /* ===== Programme overview + portfolio selector ===== */
 .sx-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:12.5px;}
@@ -183,8 +183,14 @@ table.data-table.sx-raid-table td{vertical-align:top;}
 .sx-pcard .pc-nums span{font-size:9px;text-transform:uppercase;letter-spacing:.04em;color:var(--sub);font-weight:700;}
 .sx-pcard .pc-conc{margin:12px 0 0;padding:0;list-style:none;font-size:11.5px;color:var(--text-2);line-height:1.5;}
 .sx-pcard .pc-conc li{margin-bottom:3px;}
-.sx-hm td.topic a{color:var(--heading);}
-.sx-hm td.topic a:hover{color:var(--teal);text-decoration:underline;}
+.sx-hm td.topic a,.sx-hm td.topic button{color:var(--heading);}
+.sx-hm td.topic a:hover,.sx-hm td.topic button:hover{color:var(--teal);text-decoration:underline;}
+/* drill-ins that are real buttons (heat-map names/dots, card names, Compare names) keep the look of the spans/anchors they replace */
+button.sx-open-link{background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;}
+button.sx-cellrag{border:0;padding:0;font-family:inherit;cursor:pointer;}
+.sx-pcard button.pc-name{background:none;border:0;padding:0;cursor:pointer;text-align:left;color:inherit;}
+.sx-pcard button.pc-name:hover{text-decoration:underline;}
+button.sx-open-link:focus-visible,button.sx-cellrag:focus-visible,.sx-pcard button.pc-name:focus-visible,.sx-hero .clamp:focus-visible{outline:2px solid rgba(14,165,160,.65);outline-offset:1px;}
 #portfolio-wrap{display:none;align-items:center;gap:8px;}
 #portfolio-wrap label{font-size:12px;color:var(--sub);font-weight:700;}
 #portfolio-select{min-width:200px;font-weight:700;color:var(--heading);}

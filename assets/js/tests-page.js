@@ -201,10 +201,12 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     const b = $("#ed-builder"), j = $("#ed-jqlbox"); if (b) b.hidden = d.source.mode !== "builder"; if (j) j.hidden = d.source.mode !== "jql";
     const tf = $("#ed-topicfield"); if (tf) tf.parentElement.style.opacity = d.group.topicBy === "field" ? 1 : 0.45;
   }
+  // closing the editor re-renders the board bar, destroying the button that was clicked — hand focus to its replacement
+  function focusEditBtn() { const b = rootEl && rootEl.querySelector('[data-act="editboard"]'); if (b) b.focus(); }
   function saveEditor(thenPull) {
     const d = readEditor();
     if (!d.name.trim()) { ATS.toast("Give the dashboard a name", "err"); return; }
-    const saved = D.save(d); V.edit = null; D.setActive(saved.id); T.use(saved.id); render();
+    const saved = D.save(d); V.edit = null; D.setActive(saved.id); T.use(saved.id); render(); focusEditBtn();
     ATS.toast(`Saved "${saved.name}". ${T.state.cases.length && !thenPull ? "Pull again to apply changes to the data." : ""}`, "ok");
     if (thenPull) pull();
   }
@@ -302,7 +304,7 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     limit = limit || 100;
     const heads = [["key", "Key"], ["summary", "Summary"], ["status", "Status"], ["priority", "Priority"], ["topic", "Topic"], ["portfolio", "Portfolio"], ["automation", "Automation"], ["assignee", "Assignee"], ["updated", "Updated"]];
     const link = (c) => (safeUrl(c.url) ? `<a href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${esc(c.key)}</a>` : esc(c.key));
-    return `<div class="table-wrap"><table class="data-table tm-table"><thead><tr>${heads.map(([k, h]) => `<th ${sortable ? `data-sort="${k}" style="cursor:pointer"` : ""}>${esc(h)}${sortable && V.sort.k === k ? (V.sort.dir > 0 ? " ▲" : " ▼") : ""}</th>`).join("")}</tr></thead><tbody>${cs.slice(0, limit).map((c) => `<tr><td>${link(c)}</td><td class="sx-wrap">${esc(c.summary)}</td><td><span class="tm-pill" style="--c:${T.bucketColor(c.bucket)}">${esc(c.status)}</span></td><td>${esc(c.priority)}</td><td>${esc(c.topic)}</td><td>${esc(c.portfolio)}</td><td>${esc(c.automation)}</td><td>${esc(c.assignee)}</td><td>${esc(c.updated)}</td></tr>`).join("")}</tbody></table></div>${cs.length > limit ? `<div class="text-sub" style="font-size:12px;margin-top:8px">Showing the first ${limit} of ${num(cs.length)}. Use <b>Test cases</b> or <b>Download CSV</b> for all.</div>` : ""}`;
+    return `<div class="table-wrap"><table class="data-table tm-table"><thead><tr>${heads.map(([k, h]) => { const active = sortable && V.sort.k === k; return `<th${active ? ` aria-sort="${V.sort.dir > 0 ? "ascending" : "descending"}"` : ""}>${sortable ? `<button type="button" class="tm-sort" data-sort="${k}">${esc(h)}${active ? (V.sort.dir > 0 ? " ▲" : " ▼") : ""}</button>` : esc(h)}</th>`; }).join("")}</tr></thead><tbody>${cs.slice(0, limit).map((c) => `<tr><td>${link(c)}</td><td class="sx-wrap">${esc(c.summary)}</td><td><span class="tm-pill" style="--c:${T.bucketColor(c.bucket)}">${esc(c.status)}</span></td><td>${esc(c.priority)}</td><td>${esc(c.topic)}</td><td>${esc(c.portfolio)}</td><td>${esc(c.automation)}</td><td>${esc(c.assignee)}</td><td>${esc(c.updated)}</td></tr>`).join("")}</tbody></table></div>${cs.length > limit ? `<div class="text-sub" style="font-size:12px;margin-top:8px">Showing the first ${limit} of ${num(cs.length)}. Use <b>Test cases</b> or <b>Download CSV</b> for all.</div>` : ""}`;
   }
 
   function drill() {
@@ -387,11 +389,11 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
     csv: () => downloadCsv(T.filter(scope(), V.f), "ATS_test_cases.csv"),
     newboard: () => { V.edit = D.create(); V.isNew = true; V.hints = []; V.hintMsg = ""; render(); const e = $("#ed-name"); if (e) { e.focus(); e.select(); } },
     editboard: () => { V.edit = JSON.parse(JSON.stringify(D.active())); V.isNew = false; V.hints = []; V.hintMsg = ""; render(); const e = $("#tm-boards .tm-editor"); if (e) e.scrollIntoView({ behavior: "smooth", block: "nearest" }); },
-    edcancel: () => { V.edit = null; render(); },
+    edcancel: () => { V.edit = null; render(); focusEditBtn(); },
     edsave: () => saveEditor(false),
     edsavepull: () => saveEditor(true),
     eddup: () => { const c = D.duplicate(V.edit.id); V.edit = null; if (c) { switchBoard(c.id); ACT.editboard(); } },
-    eddel: () => { const d = V.edit; if (d && confirm(`Delete the dashboard "${d.name}" and its pulled test data from this browser?`)) { D.remove(d.id); V.edit = null; T.use(D.activeId()); render(); ATS.toast("Dashboard deleted", "ok"); } },
+    eddel: () => { const d = V.edit; if (d && confirm(`Delete the dashboard "${d.name}" and its pulled test data from this browser?`)) { D.remove(d.id); V.edit = null; T.use(D.activeId()); render(); const t = rootEl && Array.from(rootEl.querySelectorAll("[data-board]")).find((b) => b.dataset.board === D.activeId()); if (t) t.focus(); else focusEditBtn(); ATS.toast("Dashboard deleted", "ok"); } },
     findlabels: findLabels,
     expdash: () => downloadJson(D.exportObject(), "dashboards.json"),
     impdash: () => { const f = $("#ed-file"); if (f) { f.value = ""; f.click(); } },

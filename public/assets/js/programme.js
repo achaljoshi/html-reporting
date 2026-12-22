@@ -67,9 +67,9 @@
     const cols = K.KPI_META;
     const sorted = rows.slice().sort((a, b) => (st.sort === "name" ? a.name.localeCompare(b.name) : sev(b) - sev(a) || a.name.localeCompare(b.name)));
     return `<div class="table-wrap"><table class="sx-matrix sx-hm"><thead><tr><th style="text-align:left">Portfolio</th><th>Overall</th>${cols.map((c) => `<th class="sx-vh" title="${esc(c.name)}"><span>${SHORT[c.key]}</span></th>`).join("")}</tr></thead><tbody>
-      ${sorted.map((r) => `<tr><td class="topic"><a data-open="${esc(r.name)}" style="cursor:pointer">${ml(r.name)}</a></td>
+      ${sorted.map((r) => `<tr><td class="topic"><button type="button" class="sx-open-link" data-open="${esc(r.name)}">${ml(r.name)}</button></td>
         <td><span class="sx-cellrag" style="background:${R.color(r.all.overall.rag)}" title="Overall ${esc(r.all.overall.rag)}${r.all.overall.declared ? " (declared)" : ""}">${U.ragLetter(r.all.overall.rag)}</span></td>
-        ${cols.map((c) => { const x = kpi(r, c.key); return `<td><span class="sx-cellrag" data-open="${esc(r.name)}" data-page="${c.key}" style="background:${R.color(x.rag)};cursor:pointer" title="${esc(r.name + " — " + c.name + ": " + x.position)}">${U.ragLetter(x.rag)}</span></td>`; }).join("")}</tr>`).join("")}
+        ${cols.map((c) => { const x = kpi(r, c.key); return `<td><button type="button" class="sx-cellrag" data-open="${esc(r.name)}" data-page="${c.key}" style="background:${R.color(x.rag)}" title="${esc(r.name + " — " + c.name + ": " + x.position)}">${U.ragLetter(x.rag)}</button></td>`; }).join("")}</tr>`).join("")}
       </tbody></table></div>
       <p class="sx-empty-note">One row per portfolio, one column per KPI — each dot recalculated from that portfolio's own weekly workbook as of the end of the selected period. Click a dot to open that KPI page for that portfolio.</p>`;
   }
@@ -81,7 +81,7 @@
       const ex = kpi(r, "execution"), dd = kpi(r, "dde"), en = kpi(r, "environment");
       const conc = sc.filter((x) => x.rag === "Red" || x.rag === "Amber").sort((x, y) => RANK[y.rag] - RANK[x.rag]).slice(0, 3);
       return `<article class="sx-pcard" data-open="${esc(r.name)}">
-        <div class="pc-top"><div><div class="pc-name">${ml(r.name)}</div><div class="pc-sub">${r.p.poap ? "POAP · " : ""}${r.p.raid ? "RAID · " : ""}${K.weeks(r.p.kpi).length} weeks of data</div></div>${R.chip(r.all.overall.rag)}</div>
+        <div class="pc-top"><div><button type="button" class="pc-name" data-open="${esc(r.name)}">${ml(r.name)}</button><div class="pc-sub">${r.p.poap ? "POAP · " : ""}${r.p.raid ? "RAID · " : ""}${K.weeks(r.p.kpi).length} weeks of data</div></div>${R.chip(r.all.overall.rag)}</div>
         <div class="pc-bar"><span style="width:${(g / n) * 100}%;background:${C.green}"></span><span style="width:${(a / n) * 100}%;background:${C.amber}"></span><span style="width:${(rd / n) * 100}%;background:${C.red}"></span></div>
         <div class="pc-nums"><div><b>${g}</b><span>Green</span></div><div><b>${a}</b><span>Amber</span></div><div><b>${rd}</b><span>Red</span></div>
           <div><b>${ex.empty ? "—" : N.pct(ex.detail.execPct)}</b><span>Executed</span></div><div><b>${dd.empty || !dd.detail.open ? 0 : dd.detail.open.length}</b><span>Open defects</span></div><div><b>${en.empty ? "—" : N.pct1(en.detail.avail)}</b><span>Availability</span></div></div>
@@ -94,7 +94,7 @@
     const opts = K.KPI_META.map((m) => `<option value="${m.key}" ${m.key === st.kpi ? "selected" : ""}>${esc(m.name)}</option>`).join("");
     const have = rows.filter((r) => kpi(r, st.kpi).metric && kpi(r, st.kpi).metric.value != null);
     const meta = K.metaByKey[st.kpi];
-    const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [U.raw(`<a data-open="${esc(r.name)}" data-page="${st.kpi}" style="cursor:pointer;font-weight:700">${ml(r.name)}</a>`), x.position, U.raw(R.chip(x.rag)), U.raw(U.deltaChip(x) || "—")]; }), { wrap: true });
+    const tbl = U.table(["Portfolio", "Position", "RAG", "Change"], rows.slice().sort((a, b) => RANK[kpi(b, st.kpi).rag] - RANK[kpi(a, st.kpi).rag] || a.name.localeCompare(b.name)).map((r) => { const x = kpi(r, st.kpi); return [U.raw(`<button type="button" class="sx-open-link" data-open="${esc(r.name)}" data-page="${st.kpi}" style="font-weight:700">${ml(r.name)}</button>`), x.position, U.raw(R.chip(x.rag)), U.raw(U.deltaChip(x) || "—")]; }), { wrap: true });
     return `<div class="sx-toolbar"><label>KPI</label><select id="pg-kpi">${opts}</select><span class="sx-dim">${have.length} of ${rows.length} portfolios have data for ${ml(meta.name)}</span></div>
       <div class="sx-chartbox" style="height:${Math.max(240, have.length * 34 + 60)}px"><canvas id="pg-cmp"></canvas></div>${tbl}`;
   }
@@ -160,8 +160,9 @@
     const rerender = () => P.render();
     root.querySelectorAll("#pg-mode button").forEach((b) => (b.onclick = () => { st.mode = b.dataset.m; st.key = null; rerender(); }));
     root.querySelector("#pg-period").onchange = (e) => { st.key = e.target.value; rerender(); };
-    root.querySelector("#pg-prev").onclick = () => { st.key = list[idx - 1]; rerender(); };
-    root.querySelector("#pg-next").onclick = () => { st.key = list[idx + 1]; rerender(); };
+    // the re-render replaces the button that was used, so focus would fall to <body> — put it back on the new one
+    root.querySelector("#pg-prev").onclick = () => { st.key = list[idx - 1]; rerender(); const b = root.querySelector("#pg-prev"); if (b && !b.disabled) b.focus(); };
+    root.querySelector("#pg-next").onclick = () => { st.key = list[idx + 1]; rerender(); const b = root.querySelector("#pg-next"); if (b && !b.disabled) b.focus(); };
     root.querySelector("#pg-pptx").onclick = () => (ATS.exportProgrammePptx ? ATS.exportProgrammePptx(last) : ATS.toast("Export not available", "err"));
     root.querySelectorAll("#pg-tabs button").forEach((b) => (b.onclick = () => { st.tab = b.dataset.t; rerender(); }));
     root.querySelectorAll("[data-open]").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); open(el.dataset.open, el.dataset.page); }));
