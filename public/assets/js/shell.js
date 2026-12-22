@@ -140,8 +140,9 @@
       if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); e.target.value = ATS.store.current; return; }
       ATS.setPortfolio(e.target.value);
     };
-    $("#btn-present").onclick = () => { document.body.classList.add("present-mode"); $("#btn-present").style.display = "none"; $("#btn-pdf").style.display = "none"; $("#btn-present-exit").style.display = "inline-flex"; };
-    $("#btn-present-exit").onclick = () => { document.body.classList.remove("present-mode"); $("#btn-present").style.display = ""; $("#btn-pdf").style.display = ""; $("#btn-present-exit").style.display = "none"; };
+    // entering hides the Present button and exiting hides the Exit button — hand focus to the one that replaces it, never to <body>
+    $("#btn-present").onclick = () => { document.body.classList.add("present-mode"); $("#btn-present").style.display = "none"; $("#btn-pdf").style.display = "none"; const ex = $("#btn-present-exit"); ex.style.display = "inline-flex"; ex.focus(); };
+    $("#btn-present-exit").onclick = () => { document.body.classList.remove("present-mode"); $("#btn-present").style.display = ""; $("#btn-pdf").style.display = ""; $("#btn-present-exit").style.display = "none"; $("#btn-present").focus(); };
     $("#btn-pdf").onclick = () => (ATS.exportPdf ? ATS.exportPdf() : ATS.toast("PDF export not available", "err"));
     // warn before closing/reloading only while a save is still landing (the load path awaits
     // its saves before signalling success, so this covers portfolio switches and the

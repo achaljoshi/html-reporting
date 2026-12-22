@@ -35,6 +35,8 @@
 .tm-chip i{font-style:normal;color:var(--sub);font-weight:500;margin-right:4px;}
 .tm-drill-act{display:flex;gap:8px;}
 .tm-pill{display:inline-block;padding:2px 9px;border-radius:20px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--c) 18%,#fff);color:var(--ink);border:1px solid color-mix(in srgb,var(--c) 45%,var(--surface));white-space:nowrap;}
+.tm-sort{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left;}
+.tm-sort:focus-visible{outline:2px solid rgba(14,165,160,.65);outline-offset:1px;}
 .tm-table td a{color:#0b6bcb;font-weight:600;text-decoration:none;}
 .tm-table td a:hover{text-decoration:underline;}
 .tm-heat td,.tm-heat th{text-align:center;}

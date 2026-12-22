@@ -39,7 +39,7 @@
         <div>
           <div class="sx-eyebrow" style="color:#7fe3de">${ml(o.eyebrow || "Programme status")}</div>
           <h3>${ml(env.data.config.programName)} — Overall <span class="chip ${R.cls(ov.rag)}" style="margin-left:8px;vertical-align:middle">${ml(ov.rag === "Grey" ? "N/A" : ov.rag)}</span>${U.att(ov, "Overall status")}</h3>
-          <p class="clamp" title="Click to expand / collapse" onclick="this.classList.toggle('open')">${ml(ov.summary || autoSummary(all))}</p>
+          <button type="button" class="clamp" aria-expanded="false" title="Click to expand / collapse">${ml(ov.summary || autoSummary(all))}</button>
           ${ov.declared && ov.computed !== ov.declared ? `<p style="margin-top:6px;font-size:11.5px;color:#9fb4e8">Declared RAG <b>${ml(ov.declared)}</b> (your judgement) · computed from KPIs <b>${ml(ov.computed)}</b></p>` : ""}
         </div>
         <div class="counts"><div><b style="color:#4ade80">${cnt.Green}</b><span>Green</span></div><div><b style="color:#fbbf24">${cnt.Amber}</b><span>Amber</span></div><div><b style="color:#f87171">${cnt.Red}</b><span>Red</span></div><div><b style="color:#98a2b3">${cnt.Grey}</b><span>N/A</span></div></div>
@@ -67,6 +67,8 @@
     return {
       html,
       draw(root) {
+        const cl = root.querySelector(".sx-hero .clamp");
+        if (cl) cl.onclick = () => { const open = cl.classList.toggle("open"); cl.setAttribute("aria-expanded", open ? "true" : "false"); };
         root.querySelectorAll("#" + env.prefix + "sc-mode button").forEach((b) => (b.onclick = () => { env.state.scMode = b.dataset.m; env.rerender(); }));
         root.querySelectorAll(".sx-tile").forEach((t) => (t.onclick = () => env.open(t.dataset.kpi)));
       },
@@ -90,7 +92,7 @@
     const cols = keys.map((k) => ({ k, res: K.computeAll(env.data, isMonth ? K.monthPeriod(k) : K.weekPeriod(k), { raid: env.raid, withPrev: false }) }));
     const scored = K.KPI_META.filter((m) => !m.extra || o.extra);
     const head = cols.map((c) => `<th>${ml(isMonth ? D.fmtMonth(c.k, false) : D.fmt(c.k, false))}</th>`).join("");
-    const body = scored.map((m) => `<tr><td class="topic" style="cursor:pointer" data-kpi="${m.key}">${ml(m.name)}</td>${cols.map((c) => {
+    const body = scored.map((m) => `<tr><td class="topic"><button type="button" class="sx-open-link" data-kpi="${m.key}">${ml(m.name)}</button></td>${cols.map((c) => {
       const r = c.res.byKey[m.key];
       return `<td><span class="sx-cellrag" style="background:${R.color(r.rag)}" title="${esc(m.name + " — " + (isMonth ? D.fmtMonth(c.k) : "W/E " + D.fmt(c.k)) + ": " + r.position)}">${U.ragLetter(r.rag)}</span></td>`;
     }).join("")}</tr>`).join("");
@@ -198,7 +200,7 @@
       });
       rail.innerHTML = rh;
       // #29: rail buttons are user navigation — refused while a PDF export runs (sec.go itself stays unguarded; the export loop drives it)
-      rail.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(b.dataset.page); }));
+      rail.querySelectorAll("button").forEach((b) => (b.onclick = () => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } sec.go(b.dataset.page, { focusRail: true }); }));
 
       // controls
       // #29: setKeys is the choke point for the period tick-boxes and the Latest/Last 3/Last 4/All quick buttons — refused while a PDF export runs, so the selection cannot change mid-export
@@ -217,7 +219,7 @@
       ms.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => setKeys(b.dataset.q === "all" ? list : b.dataset.q === "latest" ? list.slice(-1) : list.slice(-(b.dataset.q === "last3" ? 3 : 4)))));
       if (!sec._outside) { sec._outside = true; document.addEventListener("click", () => { if (state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; const b = root.querySelector(".ms-btn"); if (b) b.setAttribute("aria-expanded", "false"); } } }); document.addEventListener("keydown", (e) => { if (e.key === "Escape" && state.msOpen && root && root.isConnected) { const p = root.querySelector(".ms-pop"); if (p) { p.hidden = true; state.msOpen = false; } } }); }
       // previous / next move the whole selection one step (a single pick moves by one)
-      const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); } };
+      const shift = (dir) => { if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; } const ks = state.keys.map((k) => list[list.indexOf(k) + dir]); if (ks.every(Boolean)) { state.msOpen = false; setKeys(ks); const b = root.querySelector("#" + env.prefix + (dir < 0 ? "prev" : "next")); if (b && !b.disabled) b.focus(); else { const o = root.querySelector("#" + env.prefix + (dir < 0 ? "next" : "prev")); if (o && !o.disabled) o.focus(); else { const p = root.querySelector("#" + env.prefix + "period"); if (p) p.focus(); } } } };
       root.querySelector("#" + env.prefix + "prev").onclick = () => shift(-1);
       root.querySelector("#" + env.prefix + "next").onclick = () => shift(1);
       root.querySelector("#" + env.prefix + "pptx").onclick = () => (ATS.exportPptx ? ATS.exportPptx(cfg.kind, env, pages) : ATS.toast("PowerPoint export not available", "err"));
@@ -234,10 +236,12 @@
       sec._env = env;
     };
 
-    sec.go = function (pageId) {
+    sec.go = function (pageId, opts) {
       state.page = pageId;
       sec.render();
       if (root) window.scrollTo({ top: 0, behavior: "auto" });
+      // keyboard stepping re-renders the rail, destroying the button that had focus — land on the new page's rail button instead of <body>
+      if (opts && opts.focusRail && root) { const b = root.querySelector("#" + cfg.id + "-rail button[data-page=\"" + pageId + "\"]"); if (b) b.focus(); }
     };
 
     sec.step = function (dir) {
@@ -245,7 +249,7 @@
       if (ATS.pdfExporting && ATS.pdfExporting()) { ATS.toast("PDF export already in progress…"); return; }
       const env = sec._env; if (!env) return;
       const i = env.pages.findIndex((p) => p.id === state.page), j = i + dir;
-      if (j >= 0 && j < env.pages.length) sec.go(env.pages[j].id);
+      if (j >= 0 && j < env.pages.length) sec.go(env.pages[j].id, { focusRail: true });
     };
     return sec;
   };
