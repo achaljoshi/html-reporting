@@ -129,7 +129,11 @@ test('breakpoint boundary at 900/901px and present mode at 375px', async ({ page
   await page.locator('#btn-nav').click();
   await expect(page.locator('#btn-nav')).toHaveAttribute('aria-expanded', 'true');
   await page.setViewportSize({ width: 1200, height: 800 });
-  expect(await page.evaluate(() => document.body.classList.contains('nav-open'))).toBe(false);
+  // the shell clears nav-open from the matchMedia "change" listener, which the
+  // browser dispatches with the next rendering update — not synchronously with
+  // the resize — so poll for the end state instead of reading it once
+  await expect.poll(() => page.evaluate(() => document.body.classList.contains('nav-open'))).toBe(false);
+  await expect(page.locator('#btn-nav')).toHaveAttribute('aria-expanded', 'false');
 
   // present mode at 375px: no overflow, the portfolio picker really hides, Exit Present
   // is reachable and the #34 focus hand-off still works
