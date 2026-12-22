@@ -107,6 +107,22 @@
 
   // ---- behaviour
   const flash = () => { const s = $("#st-saved"); if (s) { s.textContent = "Saved"; clearTimeout(flash.t); flash.t = setTimeout(() => { s.textContent = ""; }, 1200); } };
+  // the four token-destination fields commit on blur/Enter rather than per keystroke, so a change of destination can be confirmed before anything is saved
+  const URL_PATHS = ["jira.baseUrl", "jira.connectorUrl", "confluence.baseUrl", "confluence.connectorUrl"];
+  const saveUrl = (el, p) => {
+    const svc = p.split(".")[0], name = svc === "jira" ? "Jira" : "Confluence";
+    try { S.set(p, el.value); flash(); }
+    catch (e) {
+      if (!e.hostChanges || !e.hostChanges.length) { ATS.toast(String(e.message || e), "err"); el.value = S.get(p) || ""; return; }
+      const h = e.hostChanges[0];
+      if (!window.confirm("You changed where your stored " + name + " token will be sent:\n\n" + (h.from || "(none)") + " → " + h.to + "\n\nContinue? The stored token will be removed and you will need to paste it again.")) { el.value = S.get(p) || ""; ATS.toast(name + " address not changed.", "err"); return; }
+      S.set(p, el.value, { allowHostChange: true });
+      const sec = rootEl.querySelector(`[data-secret="${svc}"]`);   // update the token box in place; a full render() would steal focus after the blur
+      if (sec) sec.placeholder = S.secret(svc) ? "•••••••• saved for this session" : "Paste token here";
+      ATS.toast("Address saved. Re-enter your " + name + " token.", "ok");
+      flash();
+    }
+  };
   function wire() {
     const r = rootEl;
     r.querySelectorAll("[data-path]").forEach((el) => {
@@ -114,6 +130,7 @@
       const save = () => { S.set(p, el.type === "checkbox" ? el.checked : el.value); flash(); };
       if (el.tagName === "SELECT") el.onchange = () => { save(); if (p === "tests.feedDashboard") { T.applyFeed(); ATS.emit("data"); } render(); };
       else if (el.type === "checkbox") el.onchange = () => { save(); if (p === "tests.feedKpi") { T.applyFeed(); ATS.emit("data"); } };
+      else if (URL_PATHS.includes(p)) el.onchange = () => saveUrl(el, p);
       else el.oninput = save;
     });
     r.querySelectorAll("[data-secret]").forEach((el) => (el.oninput = () => { S.setSecret(el.dataset.secret, el.value.trim()); flash(); }));

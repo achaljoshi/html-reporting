@@ -53,8 +53,15 @@
       },
     };
   };
-  const hostOf = (u) => { const s = cleanUrl(u); if (!s) return ""; try { return new URL(s).host.toLowerCase(); } catch (e) { return s.toLowerCase(); } };
-  const svcHost = (c, svc) => hostOf((c[svc] && (c[svc].connectorUrl || c[svc].baseUrl)) || "");
+  // the destination a token would be sent to: scheme + host + port + path of the effective URL (the connector URL when one is set, else the base URL).
+  // The URL parser normalises scheme/host case and drops default ports; trailing slashes are stripped and the path stays case-sensitive.
+  const destOf = (u) => { const s = cleanUrl(u); if (!s) return ""; try { const p = new URL(s); return p.protocol + "//" + p.host + p.pathname.replace(/\/+$/, ""); } catch (e) { return s.toLowerCase(); } };
+  const svcDest = (c, svc) => destOf((c[svc] && (c[svc].connectorUrl || c[svc].baseUrl)) || "");
+  // a stored token must never be silently redirected: one shared check, used by the settings-file import and by typed edits alike,
+  // so the two paths can never drift. A change counts when a token exists and the destination it would be sent to actually differs.
+  const destChanges = (from, to) => ["jira", "confluence"].map((svc) => ({ svc, from: svcDest(from, svc), to: svcDest(to, svc) })).filter((h) => secrets[h.svc] && h.to && h.to !== h.from);
+  const destChangeError = (changes, what) => { const err = new Error(what + changes.map((h) => (h.svc === "jira" ? "Jira" : "Confluence") + " " + (h.from || "(none)") + " → " + h.to).join("; ") + ". Confirm to continue; the stored token for that service will be removed."); err.hostChanges = changes; return err; };
+  const URL_FIELD_SVC = { "jira.baseUrl": "jira", "jira.connectorUrl": "jira", "confluence.baseUrl": "confluence", "confluence.connectorUrl": "confluence" };
 
   let cfg = clone(DEFAULTS), secrets = {};
   // storage can be missing (Node tests) or blocked (private mode): then settings simply last for this page view
@@ -79,13 +86,25 @@
   S.DEFAULTS = clone(DEFAULTS);
   S.all = () => cfg;
   S.get = (path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), cfg);
-  S.set = (path, val) => {
+  S.set = (path, val, opts) => {
+    const svc = URL_FIELD_SVC[path];
+    let changes = [];
+    if (svc && secrets[svc]) {
+      // typed edit: work out the destination with the candidate value applied, before anything is mutated or persisted.
+      // A first URL typed under an already-pasted token (from empty) is a legitimate setup order and never prompts.
+      const next = clone(cfg), pp = path.split(".");
+      next[pp[0]][pp[1]] = val;
+      changes = destChanges(cfg, next).filter((h) => h.svc === svc && h.from);
+      if (changes.length && !(opts && opts.allowHostChange)) throw destChangeError(changes, "This change alters where your stored token will be sent: ");
+    }
     const parts = path.split("."), last = parts.pop();
     const obj = parts.reduce((o, k) => o[k], cfg);
     obj[last] = val;
     write(LS, KEY, cfg);
     if (/\.remember$/.test(path)) persistSecrets();
+    if (changes.length) { delete secrets[svc]; persistSecrets(); }   // the token was issued for the old destination
     ATS.emit("settings", path);
+    if (changes.length) return { droppedSecrets: [svc] };
   };
   S.secret = (svc) => secrets[svc] || "";
   S.setSecret = (svc, v) => { if (v) secrets[svc] = v; else delete secrets[svc]; persistSecrets(); };
@@ -96,13 +115,9 @@
   S.importObject = (o, opts) => {
     if (!o || o.app !== "ats-dashboard-settings" || !o.settings) throw new Error("This is not an ATS settings file.");
     const next = cleanSettings(o.settings);
-    // a stored token must never be silently redirected: if the file changes the host a token would be sent to, the user confirms first
-    const hostChanges = ["jira", "confluence"].map((svc) => ({ svc, from: svcHost(cfg, svc), to: svcHost(next, svc) })).filter((h) => secrets[h.svc] && h.to && h.to !== h.from);
-    if (hostChanges.length && !(opts && opts.allowHostChange)) {
-      const err = new Error("This settings file changes where your stored token will be sent: " + hostChanges.map((h) => (h.svc === "jira" ? "Jira" : "Confluence") + " " + (h.from || "(none)") + " → " + h.to).join("; ") + ". Confirm to continue; the stored token for that service will be removed.");
-      err.hostChanges = hostChanges;
-      throw err;
-    }
+    // a stored token must never be silently redirected: if the file changes the destination a token would be sent to, the user confirms first
+    const hostChanges = destChanges(cfg, next);
+    if (hostChanges.length && !(opts && opts.allowHostChange)) throw destChangeError(hostChanges, "This settings file changes where your stored token will be sent: ");
     const droppedSecrets = hostChanges.map((h) => h.svc);
     droppedSecrets.forEach((svc) => delete secrets[svc]);   // the token was issued for the old host
     cfg = next;
