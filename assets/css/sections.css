@@ -170,7 +170,7 @@ table.data-table.sx-raid-table td{vertical-align:top;}
 /* ===== Programme overview + portfolio selector ===== */
 .sx-toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;font-size:12.5px;}
 .sx-toolbar label{font-weight:700;color:var(--sub);}
-.sx-pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;}
+.sx-pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr));gap:14px;}
 .sx-pcard{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--surface);cursor:pointer;transition:transform .15s,box-shadow .15s,border-color .15s;}
 .sx-pcard:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:rgba(14,165,160,.35);}
 .sx-pcard .pc-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;}
@@ -232,12 +232,23 @@ button.sx-open-link:focus-visible,button.sx-cellrag:focus-visible,.sx-pcard butt
 #main,#content{min-width:0;}
 
 /* topbar: keep title + controls on one row on laptop widths */
-#topbar > div:first-child{min-width:0;flex:1 1 auto;}
+#topbar .topbar-title{min-width:0;flex:1 1 auto;}
 #topbar .crumb{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .topbar-controls{flex-wrap:nowrap;flex:none;}
 .topbar-controls .btn{white-space:nowrap;}
 #portfolio-select{min-width:140px;max-width:230px;}
-@media (max-width:760px){#topbar{flex-wrap:wrap;}.topbar-controls{flex-wrap:wrap;}}
+/* #35: the old 760px rule only added flex-wrap:wrap, which flex:none defeated — the controls
+   kept their max-content width and pushed the page sideways (the whole 720px overflow).
+   Under 900px the controls must be allowed to shrink and wrap for real. */
+@media (max-width:900px){
+  #topbar{flex-wrap:wrap;}
+  .topbar-controls{flex:1 1 auto;flex-wrap:wrap;min-width:0;}
+  #portfolio-select{min-width:0;}
+}
+@media (max-width:640px){
+  .sx-slide{padding:18px 16px 14px;}
+  .sx-head h2{font-size:22px;}
+}
 
 /* heat-map: vertical KPI headers so all 16 columns fit on a laptop */
 .sx-hm th.sx-vh{height:78px;vertical-align:bottom;padding:2px 0 6px;}
