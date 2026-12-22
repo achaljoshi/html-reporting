@@ -176,6 +176,10 @@
   let lastSave = Promise.resolve();
   let savesInFlight = 0;
   T.savePending = () => savesInFlight > 0;
+  // the current save promise, exposed so an importer can await the save its setCases
+  // started and stop claiming success when it failed (issue #47; adoptSnapshot below
+  // already awaits the same promise internally)
+  T.lastSave = () => lastSave;
   const persist = () => {
     if (typeof indexedDB === "undefined") return Promise.resolve();
     savesInFlight++;

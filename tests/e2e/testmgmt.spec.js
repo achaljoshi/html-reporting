@@ -220,6 +220,18 @@ test('Import file: a Jira CSV export loads; hostile text in a summary is shown a
   expect(errors).toEqual([]);
 });
 
+test('Import file: a successful CSV import reports success in its toast (issue #47)', async ({ page }) => {
+  const errors = await open(page);
+  await nav(page, 'tests');
+  const csv = 'Summary,Issue key,Status,Priority,Labels,Component/s,Assignee\nNormal test,ABC-2,Failed,Low,,Claims,Sam\nAnother test,ABC-3,Passed,High,automated,Claims,Alex\n';
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#tm-import').click();
+  await (await chooser).setFiles({ name: 'jira_export.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await expect(page.locator('#ats-toast')).toContainText('Imported 2 test cases from jira_export.csv');
+  await expect(page.locator('#tm-sub')).toContainText('2 test cases');
+  expect(errors).toEqual([]);
+});
+
 test('Confluence documents are listed on the Documentation tab', async ({ page }) => {
   const errors = await open(page);
   await nav(page, 'settings');

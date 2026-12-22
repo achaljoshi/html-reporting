@@ -100,8 +100,17 @@ const setFilter = (patch, tab) => { V.f = Object.assign({}, patch); if (tab) V.t
       } else {
         const text = await file.text();
         const issues = /\.json$/.test(name) ? T.issuesFromJson(JSON.parse(text)) : T.issuesFromCsv(text);
+        const saveBefore = T.lastSave();
         const n = T.setCases(T.normalise(issues, D.cfgFor(D.active())), { source: "file:" + file.name, jql: "" });
-        ATS.toast(`Imported ${num(n)} test cases from ${file.name}`, "ok");
+        // only claim success once the save has landed (issue #47): if this import started
+        // a save, await it — the saveBefore comparison keeps an earlier unrelated save's
+        // failure from being misattributed to this import (same pattern as adoptSnapshot)
+        let saved = true;
+        if (T.lastSave() !== saveBefore) {
+          try { await T.lastSave(); } catch (saveErr) { saved = false; console.warn("Could not persist imported test data", saveErr); }
+        }
+        if (saved) ATS.toast(`Imported ${num(n)} test cases from ${file.name}`, "ok");
+        else ATS.toast(`Loaded ${num(n)} test cases from ${file.name}, but they could not be saved in this browser, so they will not be here next visit — free up storage and import again`, "err");
       }
       V.err = null;
     } catch (e) { V.err = { title: "Could not import that file", steps: [String(e.message || e)] }; render(); }
