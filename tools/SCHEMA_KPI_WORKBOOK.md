@@ -129,8 +129,9 @@ Status list: `Open`,`Returned`,`Withdrawn`. I = MAX(0, NETWORKDAYS(D, IF(E="",TO
 
 ### 7. Milestones (header row 5)
 ```
-A Milestone | B Topic | C Due Date | D Forecast Date | E Completed Date | F Owner | G Critical? | H Delay (Days) calc | I Status calc | J RAG calc | K Notes
+A Milestone | B Topic | C Due Date | D Forecast Date | E Completed Date | F Owner | G Critical? | H Delay (Days) calc | I Status calc | J RAG calc | K Notes | L Baseline Due Date (optional)
 ```
+`Baseline Due Date` is optional: the originally agreed date, filled once and never changed. When the column is absent or a cell is blank, the Due Date itself is the baseline. The dashboard strikes the baseline through beside the current date and badges the slip when the two differ.
 Critical? list `Yes`,`No`. H = IF(E<>"",MAX(0,E-C),MAX(0,TODAY()-C)). I = `Completed` / `Completed Late` / `Overdue` / `On Schedule`. J (from ATS KPI Data Collation – M.Test Milestone Delays): if completed: Green if E<=C else Red; else if TODAY()>C Red; else if C-TODAY()<=Config amber window Amber; else Green.
 
 ### 8. Readiness — ONE ROW PER TOPIC PER WEEK (header row 5)
@@ -143,8 +144,9 @@ O Knowledge Transfer RAG | P Knowledge Transfer – Note | Q Road to Green | R N
 ```
 ### 9. Commentary — optional narrative per KPI per week (header row 5)
 ```
-A Week Ending | B KPI | C Key Highlights | D Area of Concern | E Actions Underway | F Executive Commentary | G RAG Override | H Current Position Override | I Notes
+A Week Ending | B KPI | C Key Highlights | D Area of Concern | E Actions Underway | F Executive Commentary | G RAG Override | H Current Position Override | I Notes | J Go to Green (optional)
 ```
+`Go to Green` is optional: what has to happen to bring this KPI (or `Overall`) back to Green. It is shown as its own panel on the KPI page and in the PowerPoint pack whenever the KPI is Amber or Red; the dashboard also accepts the header `Road to Green` for this column. Older workbooks without the column keep working — the panel is simply empty and the Data Quality page flags Amber/Red KPIs with no plan.
 KPI list (exact): `Overall`,`Risk Based Coverage`,`Production Defect Leakage`,`Defect Detection Effectiveness`,`Defect Aging`,`Automation Coverage`,`Milestone Delivery`,`Environment Availability`,`TSR Impact Assessment`,`Customer Satisfaction (CSAT)`,`Resource Position`,`Demand Forecast`,`Commercial Performance`,`RAID Health`,`Test Execution Progress`,`SIT Readiness`.
 Multi-line text: separate bullets with line breaks (Alt+Enter).
 
