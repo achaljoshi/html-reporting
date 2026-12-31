@@ -245,9 +245,14 @@
           const raw = X.field(r, k);
           if (raw != null && String(raw).trim() !== "" && !D.toIso(raw)) warnings.push({ sheet: "Milestones", msg: `Row ${r._row}: ${label} "${String(raw).trim().slice(0, 20)}" is not a valid date — it is ignored for milestone "${name.slice(0, 40)}".` });
         });
+        // Baseline Due Date is optional (older workbooks do not have it): an unreadable value is
+        // reported like the other milestone dates, and the milestone falls back to Due as its baseline.
+        const rawBaseline = X.field(r, "baselineduedate", "baselinedate");
+        if (rawBaseline != null && String(rawBaseline).trim() !== "" && !D.toIso(rawBaseline)) warnings.push({ sheet: "Milestones", msg: `Row ${r._row}: Baseline Due Date "${String(rawBaseline).trim().slice(0, 20)}" is not a valid date — it is ignored for milestone "${name.slice(0, 40)}", whose Due Date is used as the baseline instead.` });
         return {
           row: r._row, name, topic: N.str(X.field(r, "topic")), due: D.toIso(X.field(r, "duedate")),
           forecast: D.toIso(X.field(r, "forecastdate")), completed: D.toIso(X.field(r, "completeddate")),
+          baseline: D.toIso(rawBaseline),
           owner: N.str(X.field(r, "owner")), critical: yes(X.field(r, "critical")),
         };
       })
@@ -275,7 +280,7 @@
     const commentary = X.table(wb, "Commentary", ["Week Ending", "KPI", "Key Highlights", "Executive Commentary"])
       .map((r) => ({
         row: r._row, weekEnding: D.toIso(X.field(r, "weekending")), kpi: N.str(X.field(r, "kpi")), highlights: N.str(X.field(r, "keyhighlights")),
-        concern: N.str(X.field(r, "areaofconcern")), actions: N.str(X.field(r, "actionsunderway")), exec: N.str(X.field(r, "executivecommentary")),
+        concern: N.str(X.field(r, "areaofconcern")), actions: N.str(X.field(r, "actionsunderway")), goToGreen: N.str(X.field(r, "gotogreen", "roadtogreen")), exec: N.str(X.field(r, "executivecommentary")),
         ragOverride: R.norm(X.field(r, "ragoverride")), positionOverride: N.str(X.field(r, "currentpositionoverride")),
       }))
       .filter((c) => c.weekEnding && c.kpi);
@@ -872,7 +877,8 @@
   const uniqLines = (rows, f) => { const seen = new Set(), out = []; rows.forEach((c) => lines(c[f]).forEach((l) => { if (!seen.has(l)) { seen.add(l); out.push(l); } })); return out; };
 
   function applyManual(res, data, p) {
-    res.src = { highlights: "auto", concern: "auto", actions: "auto", exec: "auto" };
+    res.src = { highlights: "auto", concern: "auto", actions: "auto", exec: "auto", goToGreen: "auto" };
+    res.goToGreen = [];
     res.updates = K.updatesFor(data, res.name, p);
     const c = manualFor(data, res.name, p);
     if (!c) return res;
@@ -881,6 +887,7 @@
     if (all.some((x) => x.highlights)) { res.highlights = uniqLines(all, "highlights"); res.src.highlights = "excel"; }
     if (all.some((x) => x.concern)) { res.concern = uniqLines(all, "concern"); res.src.concern = "excel"; }
     if (all.some((x) => x.actions)) { res.actions = uniqLines(all, "actions"); res.src.actions = "excel"; }
+    if (all.some((x) => x.goToGreen)) { res.goToGreen = uniqLines(all, "goToGreen"); res.src.goToGreen = "excel"; }
     if (c.exec) { res.exec = p.multi ? all.filter((x) => x.exec).map((x) => x.exec).join("\n\n") : c.exec; res.src.exec = "excel"; }
     if (c.ragOverride) { res.ragOverridden = res.rag !== c.ragOverride; res.rag = c.ragOverride; }
     if (c.positionOverride) { res.position = c.positionOverride; res.positionOverridden = true; }
@@ -912,7 +919,8 @@
     const declared = snap && snap.rag ? snap.rag : "";
     const ov = manualFor(data, "Overall", period);
     const rag = (ov && ov.ragOverride) || (errored.length ? R.worst([declared || computed, "Amber"]) : declared || computed);
-    const out = { period, prevPeriod: prevP, asOf, items, byKey, scorecard: sc, overall: { att: [].concat((snap && snap.att) || [], (ov && ov.att) || []), rag, computed, declared: (ov && ov.ragOverride) || declared, summary: (ov && ov.exec) || (snap && snap.summary) || "", manual: ov, snapWeek: snap ? snap.weekEnding : null, errored } };
+    const ovGtg = period.multi ? uniqLines(manualRows(data, "Overall", period), "goToGreen") : ov ? lines(ov.goToGreen) : [];
+    const out = { period, prevPeriod: prevP, asOf, items, byKey, scorecard: sc, overall: { att: [].concat((snap && snap.att) || [], (ov && ov.att) || []), rag, computed, declared: (ov && ov.ragOverride) || declared, summary: (ov && ov.exec) || (snap && snap.summary) || "", manual: ov, goToGreen: ovGtg, snapWeek: snap ? snap.weekEnding : null, errored } };
     if (ext.withPrev !== false) {
       const prevOut = K.computeAll(data, prevP, Object.assign({}, ext, { withPrev: false }));
       out.prev = prevOut;
@@ -1009,6 +1017,26 @@
     unknownStatus(data.tsrs, "TSR_Log", "TSR", "live");
     unknownStatus(data.resourcing, "Resourcing", "resourcing", "active");
     return w;
+  };
+
+  // ============================================================
+  // Go to Green helpers (shared by pages, checks and exports)
+  // ============================================================
+  const RAG_RANK = { Grey: 0, Green: 1, Amber: 2, Red: 3 };
+  // a status "worsened" only when it moved to a worse band than the previous period;
+  // moves to/from Grey are not changes (no data is not a change) — the scorecard's rule
+  K.worsened = function (rag, prevRag) {
+    if (!prevRag || rag === "Grey" || prevRag === "Grey") return false;
+    return RAG_RANK[rag] > RAG_RANK[prevRag];
+  };
+  // every Amber/Red KPI (plus the Overall) with no Go to Green plan recorded — the
+  // Data Quality page turns each of these into a warning
+  K.goToGreenGaps = function (all) {
+    const gaps = [];
+    (all.items || []).forEach((it) => { if ((it.rag === "Amber" || it.rag === "Red") && !(it.goToGreen && it.goToGreen.length)) gaps.push({ name: it.name, rag: it.rag }); });
+    const ov = all.overall;
+    if (ov && (ov.rag === "Amber" || ov.rag === "Red") && !(ov.goToGreen && ov.goToGreen.length)) gaps.push({ name: "Overall", rag: ov.rag });
+    return gaps;
   };
 
   // ============================================================
