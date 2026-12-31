@@ -245,9 +245,14 @@
           const raw = X.field(r, k);
           if (raw != null && String(raw).trim() !== "" && !D.toIso(raw)) warnings.push({ sheet: "Milestones", msg: `Row ${r._row}: ${label} "${String(raw).trim().slice(0, 20)}" is not a valid date — it is ignored for milestone "${name.slice(0, 40)}".` });
         });
+        // Baseline Due Date is optional (older workbooks do not have it): an unreadable value is
+        // reported like the other milestone dates, and the milestone falls back to Due as its baseline.
+        const rawBaseline = X.field(r, "baselineduedate", "baselinedate");
+        if (rawBaseline != null && String(rawBaseline).trim() !== "" && !D.toIso(rawBaseline)) warnings.push({ sheet: "Milestones", msg: `Row ${r._row}: Baseline Due Date "${String(rawBaseline).trim().slice(0, 20)}" is not a valid date — it is ignored for milestone "${name.slice(0, 40)}", whose Due Date is used as the baseline instead.` });
         return {
           row: r._row, name, topic: N.str(X.field(r, "topic")), due: D.toIso(X.field(r, "duedate")),
           forecast: D.toIso(X.field(r, "forecastdate")), completed: D.toIso(X.field(r, "completeddate")),
+          baseline: D.toIso(rawBaseline),
           owner: N.str(X.field(r, "owner")), critical: yes(X.field(r, "critical")),
         };
       })
@@ -275,7 +280,7 @@
     const commentary = X.table(wb, "Commentary", ["Week Ending", "KPI", "Key Highlights", "Executive Commentary"])
       .map((r) => ({
         row: r._row, weekEnding: D.toIso(X.field(r, "weekending")), kpi: N.str(X.field(r, "kpi")), highlights: N.str(X.field(r, "keyhighlights")),
-        concern: N.str(X.field(r, "areaofconcern")), actions: N.str(X.field(r, "actionsunderway")), exec: N.str(X.field(r, "executivecommentary")),
+        concern: N.str(X.field(r, "areaofconcern")), actions: N.str(X.field(r, "actionsunderway")), goToGreen: N.str(X.field(r, "gotogreen", "roadtogreen")), exec: N.str(X.field(r, "executivecommentary")),
         ragOverride: R.norm(X.field(r, "ragoverride")), positionOverride: N.str(X.field(r, "currentpositionoverride")),
       }))
       .filter((c) => c.weekEnding && c.kpi);
@@ -611,6 +616,16 @@
     if (!data.milestones.length) return empty("milestones", "No milestones");
     const th = data.th, asOf = ctx.asOf, r = base("milestones", p);
     const ev = data.milestones.map((m) => msEval(m, asOf, th)).sort((a, b) => (a.m.due < b.m.due ? -1 : 1));
+    // slippage vs first planning: the baseline is the frozen Baseline Due Date when the workbook
+    // carries one, else the Due Date itself (the filling guide's contract). The "current" date is
+    // the forecast while the milestone is open, the Due Date once it has completed.
+    ev.forEach((e) => {
+      e.base = e.m.baseline || e.m.due;
+      const cur = e.m.completed ? e.m.due : e.m.forecast || e.m.due;
+      e.slipDays = D.diff(e.base, cur);
+    });
+    const slippedCount = ev.filter((e) => e.slipDays > 0).length;
+    const worstSlip = Math.max(0, ...ev.map((e) => e.slipDays));
     const c = (s) => ev.filter((e) => e.status === s).length;
     const total = ev.length, completed = c("Completed"), late = c("Completed Late"), overdue = c("Overdue"), onSched = c("On Schedule"), forecastLate = c("Forecast Late"), forecastPassed = c("Forecast Passed");
     const amber = ev.filter((e) => e.rag === "Amber").length;
@@ -619,7 +634,7 @@
     const critDelay = Math.max(0, ...ev.filter((e) => e.m.critical).map((e) => e.delay));
     r.position = `${Math.round(adherence * 100)}% on schedule · ${overdue} overdue${forecastLate ? ` · ${forecastLate} forecast late` : ""}${forecastPassed ? ` · ${forecastPassed} forecast passed` : ""}`;
     r.metric = { value: adherence, text: pctS(adherence), label: "Milestone adherence", better: "up", fmt: "pct" };
-    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, forecastPassed, amber, adherence, critDelay };
+    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, forecastPassed, amber, adherence, critDelay, slipped: slippedCount, worstSlip };
     r.highlights.push(`${completed + late} of ${total} milestones completed${late ? ` (${late} late)` : ", none completed late"}; ${onSched} on schedule; ${overdue} overdue${forecastLate ? `; ${forecastLate} forecast late` : ""}${forecastPassed ? `; ${forecastPassed} past their forecast date` : ""}.`);
     const next = ev.filter((e) => e.status === "On Schedule" || e.status === "Forecast Late").slice(0, 3);
     if (next.length) r.highlights.push(`Next due: ${next.map((e) => `${e.m.name} (${D.fmt(e.m.due, false)}${e.status === "Forecast Late" ? ", forecast " + D.fmt(e.m.forecast, false) : ""})`).join("; ")}.`);
@@ -872,7 +887,8 @@
   const uniqLines = (rows, f) => { const seen = new Set(), out = []; rows.forEach((c) => lines(c[f]).forEach((l) => { if (!seen.has(l)) { seen.add(l); out.push(l); } })); return out; };
 
   function applyManual(res, data, p) {
-    res.src = { highlights: "auto", concern: "auto", actions: "auto", exec: "auto" };
+    res.src = { highlights: "auto", concern: "auto", actions: "auto", exec: "auto", goToGreen: "auto" };
+    res.goToGreen = [];
     res.updates = K.updatesFor(data, res.name, p);
     const c = manualFor(data, res.name, p);
     if (!c) return res;
@@ -881,6 +897,7 @@
     if (all.some((x) => x.highlights)) { res.highlights = uniqLines(all, "highlights"); res.src.highlights = "excel"; }
     if (all.some((x) => x.concern)) { res.concern = uniqLines(all, "concern"); res.src.concern = "excel"; }
     if (all.some((x) => x.actions)) { res.actions = uniqLines(all, "actions"); res.src.actions = "excel"; }
+    if (all.some((x) => x.goToGreen)) { res.goToGreen = uniqLines(all, "goToGreen"); res.src.goToGreen = "excel"; }
     if (c.exec) { res.exec = p.multi ? all.filter((x) => x.exec).map((x) => x.exec).join("\n\n") : c.exec; res.src.exec = "excel"; }
     if (c.ragOverride) { res.ragOverridden = res.rag !== c.ragOverride; res.rag = c.ragOverride; }
     if (c.positionOverride) { res.position = c.positionOverride; res.positionOverridden = true; }

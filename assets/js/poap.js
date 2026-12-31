@@ -175,6 +175,7 @@
   var PLAN_REQ = ["id", "pillar", "topic", "type", "item", "start", "end"];
   var MS_COLS = {
     id: ["id"], pillar: ["pillar"], topic: ["topic"], name: ["milestone", "name", "title"], date: ["date", "milestone date"],
+    baseDate: ["baseline date", "baseline due date", "baseline"],
     type: ["type", "milestone type"], status: ["status"], notes: ["notes", "comments"]
   };
   var MS_REQ = ["name", "date", "type"];
@@ -352,7 +353,8 @@
       var id = str(cell(row, "id")) || ("MS-" + (r + 1));
       if (seen[id]) { var n = 2; while (seen[id + "~" + n]) n++; id = id + "~" + n; }
       seen[id] = 1;
-      out.push({ id: id, pillar: str(cell(row, "pillar")), topic: str(cell(row, "topic")), name: name, date: dateOut(dt.dn),
+      var bd = parseDateCell(cell(row, "baseDate"));
+      out.push({ id: id, pillar: str(cell(row, "pillar")), topic: str(cell(row, "topic")), name: name, date: dateOut(dt.dn), baseDate: dateOut(bd.dn),
         type: str(cell(row, "type")) || "Other", status: canonStatus(cell(row, "status")) || "Planned", notes: notes, row: r + 1 });
     }
     return out;
@@ -485,6 +487,7 @@
       b.tbc = (b.status === "Dates TBC") || noDates;
       b.indicative = noDates;
       b.slip = (be != null && e != null) ? e - be : 0;
+      b.slipStart = (bs != null && s != null) ? s - bs : 0;
       b.isHol = (b.type === "Holiday / Freeze");
       b.color = M.typeColor[b.type] || "#94a3b8";
       b.key = b.pillar + "|" + b.topic;
@@ -513,7 +516,8 @@
 
     var ms = (data.milestones || []).map(function (m, i) {
       var dn = m.date ? parseDateCell(m.date).dn : null;
-      return { kind: "ms", id: m.id, idx: i, pillar: m.pillar || "", topic: m.topic || "", name: m.name, dn: dn, type: m.type, status: m.status || "Planned", notes: m.notes || "", raw: m };
+      var bdn = m.baseDate ? parseDateCell(m.baseDate).dn : null;
+      return { kind: "ms", id: m.id, idx: i, pillar: m.pillar || "", topic: m.topic || "", name: m.name, dn: dn, bdn: bdn, type: m.type, status: m.status || "Planned", notes: m.notes || "", raw: m };
     }).filter(function (m) { return m.dn != null; });
     ms.forEach(function (m) {
       m.key = m.pillar + "|" + m.topic;
@@ -534,7 +538,7 @@
     // range
     var all = [];
     bars.forEach(function (b) { if (b.s != null) { all.push(b.s, b.e); if (b.bs != null) all.push(b.bs, b.be); } else { all.push(b.ps, b.pe); } });
-    ms.forEach(function (m) { all.push(m.dn); });
+    ms.forEach(function (m) { all.push(m.dn); if (m.bdn != null) all.push(m.bdn); });
     if (cfg.start) { var cs = parseDateCell(cfg.start).dn; if (cs != null) all.push(cs); }
     if (cfg.end) { var ce = parseDateCell(cfg.end).dn; if (ce != null) all.push(ce); }
     all.push(statusDn, todayDn);
@@ -658,7 +662,8 @@
       '<div class="poap-tip-s">' + ml(b.pillar) + " › " + ml(b.topic) + "</div>" +
       '<div class="poap-tip-r">' + ml(dates) + "</div>" +
       '<div class="poap-tip-r">' + chipHtml(b.status, statusKind(b.status)) + " " + ragDot(b.rag) + " " + Math.round(b.pct * 100) + "% complete" +
-      (b.slip ? ' <b class="' + (b.slip > 0 ? "poap-neg" : "poap-pos") + '">' + slipText(b) + " vs baseline</b>" : "") + "</div>";
+      (b.slip ? ' <b class="' + (b.slip > 0 ? "poap-neg" : "poap-pos") + '">' + slipText(b) + " vs baseline</b>" : "") +
+      (b.slipStart ? ' <b class="' + (b.slipStart > 0 ? "poap-neg" : "poap-pos") + '">start ' + (b.slipStart > 0 ? "+" + b.slipStart + "d" : b.slipStart + "d") + "</b>" : "") + "</div>";
     return h2;
   }
   function msTipHtml(m) {
@@ -729,7 +734,8 @@
     var wk = b.dur != null ? (Math.round(b.dur / 7 * 10) / 10) : null;
     rows += '<div class="poap-facts">' +
       fact("Start", b.s != null ? fmtD(b.s) : "TBC") + fact("End", b.s != null ? fmtD(b.e) : "TBC") +
-      fact("Duration", b.dur != null ? b.dur + " days (" + wk + " wks)" : "—") + fact("Slip", b.bs != null ? '<span class="' + (b.slip > 0 ? "poap-neg" : (b.slip < 0 ? "poap-pos" : "")) + '">' + slipText(b) + "</span>" : "No baseline") +
+      fact("Duration", b.dur != null ? b.dur + " days (" + wk + " wks)" : "—") + fact("Slip (end)", b.bs != null ? '<span class="' + (b.slip > 0 ? "poap-neg" : (b.slip < 0 ? "poap-pos" : "")) + '">' + slipText(b) + "</span>" : "No baseline") +
+      fact("Slip (start)", b.bs != null ? '<span class="' + (b.slipStart > 0 ? "poap-neg" : (b.slipStart < 0 ? "poap-pos" : "")) + '">' + (b.slipStart > 0 ? "+" + b.slipStart + "d" : b.slipStart + "d") + "</span>" : "No baseline") +
       fact("Baseline start", b.bs != null ? fmtD(b.bs) : "—") + fact("Baseline end", b.be != null ? fmtD(b.be) : "—") +
       fact("Owner", ml(b.owner)) + fact("Workbook row", b.wbRow ? "POAP_Plan!" + b.wbRow : "") + "</div>";
     if (b.scope) rows += '<div class="poap-dr-sec"><h4>Scope / notes</h4><div class="poap-prose">' + paraHtml(b.scope) + "</div></div>";
@@ -749,7 +755,7 @@
     r += '<h3 class="poap-dr-title">' + ml(m.name) + "</h3>";
     r += '<div class="poap-dr-path">' + ml([m.pillar, m.topic].filter(Boolean).join(" › ") || "Programme-wide") + "</div>";
     r += '<div class="poap-dr-chips">' + chipHtml(m.status, statusKind(m.status)) + chipHtml(relDays(m.dn), "grey") + "</div>";
-    r += '<div class="poap-facts">' + fact("Date", fmtD(m.dn)) + fact("Type", ml(m.type)) + fact("Days to go", String(m.dn - S.model.statusDn)) + fact("Workbook row", m.raw && m.raw.row ? "POAP_Milestones!" + m.raw.row : "") + "</div>";
+    r += '<div class="poap-facts">' + fact("Date", fmtD(m.dn)) + fact("Baseline date", m.bdn != null ? fmtD(m.bdn) : "—") + (m.bdn != null && m.bdn !== m.dn ? fact("Slip", '<span class="' + (m.dn > m.bdn ? "poap-neg" : "poap-pos") + '">' + (m.dn > m.bdn ? "+" : "") + (m.dn - m.bdn) + "d</span>") : "") + fact("Type", ml(m.type)) + fact("Days to go", String(m.dn - S.model.statusDn)) + fact("Workbook row", m.raw && m.raw.row ? "POAP_Milestones!" + m.raw.row : "") + "</div>";
     if (m.notes) r += '<div class="poap-dr-sec"><h4>Notes</h4><div class="poap-prose">' + paraHtml(m.notes) + "</div></div>";
     r += attHtml(m.raw, "Milestone — " + m.name);
     var near = S.model.bars.filter(function (b) { return b.key === m.key && !b.isHol; }).slice(0, 8);
@@ -1340,6 +1346,10 @@
     html += '<span class="poap-bar-lbl">' + (b.rag ? '<i class="poap-rag poap-rag-' + b.rag.toLowerCase() + '"></i>' : "") + (b.status === "Complete" ? '<b class="poap-tick">✓</b>' : "") + esc(b.item) + "</span>";
     if (b.slip > 0) html += '<span class="poap-bar-slip' + (b.slip > 14 ? " is-red" : "") + '">+' + b.slip + "d</span>";
     else if (b.slip < 0) html += '<span class="poap-bar-slip is-ahead">' + b.slip + "d</span>";
+    // the start slip gets its own badge (stacked above the end badge when both slipped):
+    // until now a moved start showed only as the ghost bar's offset
+    if (b.slipStart > 0) html += '<span class="poap-bar-slip is-start' + (b.slipStart > 14 ? " is-red" : "") + '"' + (b.slip ? ' style="transform:translateY(-180%)"' : "") + ' title="Start slipped ' + b.slipStart + 'd vs baseline">+' + b.slipStart + "d start</span>";
+    else if (b.slipStart < 0) html += '<span class="poap-bar-slip is-start is-ahead"' + (b.slip ? ' style="transform:translateY(-180%)"' : "") + ' title="Start moved earlier vs baseline">' + b.slipStart + "d start</span>";
     el.innerHTML = html;
     if (S.selKind === "bar" && S.selId === b.id) el.classList.add("is-sel");
     return el;
@@ -1351,6 +1361,14 @@
     var el = document.createElement("div");
     el.className = "poap-ghost"; el.style.cssText = "left:" + gx + "px;top:" + top + "px;width:" + gw + "px;";
     el.setAttribute("title", "Baseline " + fmtD(b.bs, true) + " – " + fmtD(b.be));
+    return el;
+  }
+  function makeMsGhostEl(m, cy) {
+    var el = document.createElement("div");
+    el.className = "poap-ms-ghost";
+    el.style.cssText = "position:absolute;height:14px;display:flex;align-items:center;z-index:4;pointer-events:none;left:" + (m._bx - 7) + "px;top:" + (cy - 7) + "px;";
+    el.setAttribute("title", "Baseline " + fmtD(m.bdn) + " — first planned date for " + m.name);
+    el.innerHTML = '<i class="poap-dia" style="width:11px;height:11px;margin:1.5px;background:transparent;border:2px dashed ' + m.color + ';opacity:.65;flex:0 0 11px;"></i>';
     return el;
   }
   function makeMsEl(m, ln, cy) {
@@ -1493,7 +1511,7 @@
           if (it.x + it.w < x0 || it.x > x1) return;
           var bk = "b:" + it.b.id; used.items[bk] = 1;
           if (!R.items[bk]) { var be = makeBarEl(it, ln); R.items[bk] = be; fragI.appendChild(be); }
-          if (it.b.bs != null && it.b.slip !== 0) {
+          if (it.b.bs != null && (it.b.slip !== 0 || it.b.slipStart !== 0)) {
             var gk = "g:" + it.b.id; used.ghosts[gk] = 1;
             if (!R.ghosts[gk]) { var ge = makeGhostEl(it, ln); R.ghosts[gk] = ge; fragI.appendChild(ge); }
           }
@@ -1505,6 +1523,10 @@
         if (m._x + 20 < x0 || m._x - 8 > x1) return;
         var mk = "m:" + m.id; used.items[mk] = 1;
         if (!R.items[mk]) { var me = makeMsEl(m, ln, cy + (ln.kind === "pillar" ? 0 : 0)); R.items[mk] = me; fragI.appendChild(me); }
+        if (m.bdn != null && m.bdn !== m.dn) {
+          var gmk = "gm:" + m.id; used.ghosts[gmk] = 1;
+          if (!R.ghosts[gmk]) { m._bx = (m.bdn - minDn) * pxd; var gme = makeMsGhostEl(m, cy); R.ghosts[gmk] = gme; fragI.appendChild(gme); }
+        }
       });
     });
     // remove stale
@@ -1693,7 +1715,7 @@
     html += '<div class="poap-leg-grp"><span class="poap-leg-h">RAG</span><span class="poap-leg-i"><i class="poap-rag poap-rag-green"></i>Green</span><span class="poap-leg-i"><i class="poap-rag poap-rag-amber"></i>Amber</span><span class="poap-leg-i"><i class="poap-rag poap-rag-red"></i>Red</span></div>';
     html += '<div class="poap-leg-grp"><span class="poap-leg-h">Marks</span>' +
       '<span class="poap-leg-i"><i class="poap-leg-ghost"></i>Baseline</span><span class="poap-leg-i"><b class="poap-bar-slip is-lg">+14d</b>Slip vs baseline</span>' +
-      '<span class="poap-leg-i"><i class="poap-dia" style="background:#0f1c3f"></i>Milestone</span><span class="poap-leg-i"><i class="poap-leg-tbc"></i>Dates TBC</span>' +
+      '<span class="poap-leg-i"><i class="poap-dia" style="background:#0f1c3f"></i>Milestone</span><span class="poap-leg-i"><i class="poap-dia" style="background:transparent;border:2px dashed #0f1c3f"></i>Milestone baseline</span><span class="poap-leg-i"><i class="poap-leg-tbc"></i>Dates TBC</span>' +
       '<span class="poap-leg-i"><i class="poap-leg-today"></i>Today</span><span class="poap-leg-i"><i class="poap-leg-fill"></i>% complete</span></div>';
     RM.legend.innerHTML = html;
     Array.prototype.forEach.call(RM.legend.querySelectorAll("[data-type]"), function (b) {
