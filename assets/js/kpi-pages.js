@@ -123,14 +123,25 @@
     const d = res.detail, p = ctx.prefix;
     if (res.empty) return { left: U.noData("No milestones"), draw() {} };
     const ev = d.ev;
-    const dates = ev.map((e) => e.m.due).concat(ev.filter((e) => e.m.completed).map((e) => e.m.completed));
+    const dates = ev.map((e) => e.m.due).concat(ev.filter((e) => e.m.completed).map((e) => e.m.completed)).concat(ev.filter((e) => e.slipDays).map((e) => e.base));
     const mn = dates.reduce((a, b) => (a < b ? a : b)), mx = dates.reduce((a, b) => (a > b ? a : b));
     const span = Math.max(1, D.diff(mn, mx)), pos = (iso) => Math.max(1, Math.min(99, (D.diff(mn, iso) / span) * 100));
     const asOf = ctx.all.asOf, todayPos = pos(asOf < mn ? mn : asOf > mx ? mx : asOf);
     const ribbon = `<div class="sx-ribbon2" id="${p}ribbon"></div>`;
-    const left = `<div class="sx-stats">${U.stat(N.pct(d.adherence), "Adherence", U.deltaChip(res))}${U.stat(d.completed + d.late, "Completed")}${U.stat(d.onSched, "On schedule")}${U.stat(d.forecastLate || 0, "Forecast late")}${U.stat(d.overdue, "Overdue")}${U.stat(d.critDelay + "d", "Critical delay")}</div>
-      <div><div class="sx-ctitle">Milestone timeline <span class="sx-csub">· colour = RAG, line = today · hover for detail</span></div>${ribbon}</div>
-      ${U.table(["Milestone", "Due", "Forecast", "Completed", "Status", "RAG"], ev.map((e) => [U.raw(ml(e.m.name) + U.att(e.m, "Milestone — " + e.m.name) + (e.m.critical ? ' <span class="chip red" style="padding:0 6px">critical</span>' : "")), D.fmt(e.m.due, false), e.m.forecast ? D.fmt(e.m.forecast, false) : "—", e.m.completed ? D.fmt(e.m.completed, false) : "—", e.status + (e.delay ? ` (${e.delay}d)` : ""), U.raw(R.chip(e.rag))]), { wrap: true })}`;
+    // a slipped milestone shows its first-planned date struck through beside the current one,
+    // with a +Nd badge (amber for any slip, red beyond 14 days — the POAP vocabulary)
+    const dueCell = (e) => {
+      if (!e.slipDays) return D.fmt(e.m.due, false);
+      const cur = e.m.completed ? e.m.due : e.m.forecast || e.m.due;
+      return U.raw(`<s class="sx-was">${D.fmt(e.base, false)}</s> → ${D.fmt(cur, false)}`);
+    };
+    const statusCell = (e) => {
+      const badge = e.slipDays > 0 ? ` <span class="sx-slip${e.slipDays > 14 ? " red" : ""}">+${e.slipDays}d</span>` : e.slipDays < 0 ? ` <span class="sx-slip early">${e.slipDays}d</span>` : "";
+      return U.raw(ml(e.status + (e.delay ? ` (${e.delay}d)` : "")) + badge);
+    };
+    const left = `<div class="sx-stats">${U.stat(N.pct(d.adherence), "Adherence", U.deltaChip(res))}${U.stat(d.completed + d.late, "Completed")}${U.stat(d.onSched, "On schedule")}${U.stat(d.forecastLate || 0, "Forecast late")}${U.stat(d.overdue, "Overdue")}${U.stat(d.critDelay + "d", "Critical delay")}${U.stat(d.slipped ? `${d.slipped} · worst +${d.worstSlip}d` : "0", "Slipped vs first planning")}</div>
+      <div><div class="sx-ctitle">Milestone timeline <span class="sx-csub">· colour = RAG, line = today, hollow dot = first-planned date · hover for detail</span></div>${ribbon}</div>
+      ${U.table(["Milestone", "Due", "Forecast", "Completed", "Status", "RAG"], ev.map((e) => [U.raw(ml(e.m.name) + U.att(e.m, "Milestone — " + e.m.name) + (e.m.critical ? ' <span class="chip red" style="padding:0 6px">critical</span>' : "")), dueCell(e), e.m.forecast ? D.fmt(e.m.forecast, false) : "—", e.m.completed ? D.fmt(e.m.completed, false) : "—", statusCell(e), U.raw(R.chip(e.rag))]), { wrap: true })}`;
     return {
       left,
       draw(root) {
@@ -156,8 +167,11 @@
             const top = up ? axis - 10 - (it.lvl + 1) * LH + 2 : axis + 12 + it.lvl * LH;
             const cTop = up ? top + LH - 6 : axis + DOT / 2, cH = up ? axis - (top + LH - 6) - DOT / 2 : top - (axis + DOT / 2);
             const tip = `${it.e.m.name} — due ${D.fmt(it.e.m.due)} — ${it.e.status}${it.e.delay ? " (" + it.e.delay + "d)" : ""}`;
+            const curIso = it.e.m.completed ? it.e.m.due : it.e.m.forecast || it.e.m.due;
+            const gTip = it.e.m.name + " — first planned " + D.fmt(it.e.base) + ", now " + D.fmt(curIso) + " (" + (it.e.slipDays > 0 ? "+" : "") + it.e.slipDays + "d)";
+            const ghost = it.e.slipDays ? `<div class="sx-md ghost" style="left:${(pos(it.e.base) / 100) * W}px;top:${axis - DOT / 2}px;color:${col}" title="${esc(gTip)}"></div>` : "";
             h += `<div class="sx-mc" style="left:${it.x}px;top:${cTop}px;height:${Math.max(0, cH)}px;background:${col}"></div>
-              <div class="sx-md" style="left:${it.x}px;top:${axis - DOT / 2}px;color:${col}" title="${esc(tip)}"></div>
+              ${ghost}<div class="sx-md" style="left:${it.x}px;top:${axis - DOT / 2}px;color:${col}" title="${esc(tip)}"></div>
               <div class="sx-ml ${up ? "up" : ""}" style="left:${it.left}px;top:${top}px;width:${it.w}px;height:${LH - 8}px" title="${esc(tip)}"><b>${D.fmt(it.e.m.due, false)}</b><span>${ml(it.name)}</span></div>`;
           });
           el.innerHTML = h;

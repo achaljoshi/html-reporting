@@ -616,6 +616,16 @@
     if (!data.milestones.length) return empty("milestones", "No milestones");
     const th = data.th, asOf = ctx.asOf, r = base("milestones", p);
     const ev = data.milestones.map((m) => msEval(m, asOf, th)).sort((a, b) => (a.m.due < b.m.due ? -1 : 1));
+    // slippage vs first planning: the baseline is the frozen Baseline Due Date when the workbook
+    // carries one, else the Due Date itself (the filling guide's contract). The "current" date is
+    // the forecast while the milestone is open, the Due Date once it has completed.
+    ev.forEach((e) => {
+      e.base = e.m.baseline || e.m.due;
+      const cur = e.m.completed ? e.m.due : e.m.forecast || e.m.due;
+      e.slipDays = D.diff(e.base, cur);
+    });
+    const slippedCount = ev.filter((e) => e.slipDays > 0).length;
+    const worstSlip = Math.max(0, ...ev.map((e) => e.slipDays));
     const c = (s) => ev.filter((e) => e.status === s).length;
     const total = ev.length, completed = c("Completed"), late = c("Completed Late"), overdue = c("Overdue"), onSched = c("On Schedule"), forecastLate = c("Forecast Late"), forecastPassed = c("Forecast Passed");
     const amber = ev.filter((e) => e.rag === "Amber").length;
@@ -624,7 +634,7 @@
     const critDelay = Math.max(0, ...ev.filter((e) => e.m.critical).map((e) => e.delay));
     r.position = `${Math.round(adherence * 100)}% on schedule · ${overdue} overdue${forecastLate ? ` · ${forecastLate} forecast late` : ""}${forecastPassed ? ` · ${forecastPassed} forecast passed` : ""}`;
     r.metric = { value: adherence, text: pctS(adherence), label: "Milestone adherence", better: "up", fmt: "pct" };
-    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, forecastPassed, amber, adherence, critDelay };
+    r.detail = { ev, total, completed, late, overdue, onSched, forecastLate, forecastPassed, amber, adherence, critDelay, slipped: slippedCount, worstSlip };
     r.highlights.push(`${completed + late} of ${total} milestones completed${late ? ` (${late} late)` : ", none completed late"}; ${onSched} on schedule; ${overdue} overdue${forecastLate ? `; ${forecastLate} forecast late` : ""}${forecastPassed ? `; ${forecastPassed} past their forecast date` : ""}.`);
     const next = ev.filter((e) => e.status === "On Schedule" || e.status === "Forecast Late").slice(0, 3);
     if (next.length) r.highlights.push(`Next due: ${next.map((e) => `${e.m.name} (${D.fmt(e.m.due, false)}${e.status === "Forecast Late" ? ", forecast " + D.fmt(e.m.forecast, false) : ""})`).join("; ")}.`);

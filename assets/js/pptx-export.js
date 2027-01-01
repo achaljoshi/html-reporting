@@ -237,7 +237,9 @@
   function detailSlide(deck, res, env, page) {
     const d = res.detail || {}, base = progName(env);
     if (res.key === "milestones" && d.ev && d.ev.length) {
-      const rows = [hdrRow(["Milestone", "Due", "Status", "RAG"], { center: [3] })].concat(d.ev.slice(0, 12).map((e) => [cellText(clip(e.m.name, 80)), cellText(D.fmt(e.m.due, false)), cellText(e.status), ragCell(e.rag)]));
+      // slippage in plain text (in-cell strikethrough would need rich-text runs): "15 Jan 2027 (+14d vs 1 Jan 2027)"
+      const dueText = (e) => { const cur = e.m.completed ? e.m.due : e.m.forecast || e.m.due; return e.slipDays ? `${D.fmt(cur, false)} (${e.slipDays > 0 ? "+" : ""}${e.slipDays}d vs ${D.fmt(e.base, false)})` : D.fmt(e.m.due, false); };
+      const rows = [hdrRow(["Milestone", "Due", "Status", "RAG"], { center: [3] })].concat(d.ev.slice(0, 12).map((e) => [cellText(clip(e.m.name, 80)), cellText(dueText(e)), cellText(e.status), ragCell(e.rag)]));
       tableSlide(deck, env, `${base} (Milestone detail)`, "Test Milestone Delivery", rows, [6.2, 1.6, 2.7, 1.0], { rowH: 0.36 });
     } else if (res.key === "readiness" && d.rows && d.rows.length) {
       const areas = K.READINESS_AREAS, w = (11.51 - 3.0 - 0.8) / areas.length;
