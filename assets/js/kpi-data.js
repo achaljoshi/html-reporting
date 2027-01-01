@@ -919,7 +919,8 @@
     const declared = snap && snap.rag ? snap.rag : "";
     const ov = manualFor(data, "Overall", period);
     const rag = (ov && ov.ragOverride) || (errored.length ? R.worst([declared || computed, "Amber"]) : declared || computed);
-    const out = { period, prevPeriod: prevP, asOf, items, byKey, scorecard: sc, overall: { att: [].concat((snap && snap.att) || [], (ov && ov.att) || []), rag, computed, declared: (ov && ov.ragOverride) || declared, summary: (ov && ov.exec) || (snap && snap.summary) || "", manual: ov, snapWeek: snap ? snap.weekEnding : null, errored } };
+    const ovGtg = period.multi ? uniqLines(manualRows(data, "Overall", period), "goToGreen") : ov ? lines(ov.goToGreen) : [];
+    const out = { period, prevPeriod: prevP, asOf, items, byKey, scorecard: sc, overall: { att: [].concat((snap && snap.att) || [], (ov && ov.att) || []), rag, computed, declared: (ov && ov.ragOverride) || declared, summary: (ov && ov.exec) || (snap && snap.summary) || "", manual: ov, goToGreen: ovGtg, snapWeek: snap ? snap.weekEnding : null, errored } };
     if (ext.withPrev !== false) {
       const prevOut = K.computeAll(data, prevP, Object.assign({}, ext, { withPrev: false }));
       out.prev = prevOut;
@@ -1016,6 +1017,26 @@
     unknownStatus(data.tsrs, "TSR_Log", "TSR", "live");
     unknownStatus(data.resourcing, "Resourcing", "resourcing", "active");
     return w;
+  };
+
+  // ============================================================
+  // Go to Green helpers (shared by pages, checks and exports)
+  // ============================================================
+  const RAG_RANK = { Grey: 0, Green: 1, Amber: 2, Red: 3 };
+  // a status "worsened" only when it moved to a worse band than the previous period;
+  // moves to/from Grey are not changes (no data is not a change) — the scorecard's rule
+  K.worsened = function (rag, prevRag) {
+    if (!prevRag || rag === "Grey" || prevRag === "Grey") return false;
+    return RAG_RANK[rag] > RAG_RANK[prevRag];
+  };
+  // every Amber/Red KPI (plus the Overall) with no Go to Green plan recorded — the
+  // Data Quality page turns each of these into a warning
+  K.goToGreenGaps = function (all) {
+    const gaps = [];
+    (all.items || []).forEach((it) => { if ((it.rag === "Amber" || it.rag === "Red") && !(it.goToGreen && it.goToGreen.length)) gaps.push({ name: it.name, rag: it.rag }); });
+    const ov = all.overall;
+    if (ov && (ov.rag === "Amber" || ov.rag === "Red") && !(ov.goToGreen && ov.goToGreen.length)) gaps.push({ name: "Overall", rag: ov.rag });
+    return gaps;
   };
 
   // ============================================================

@@ -155,12 +155,13 @@
     const cs = charts(deck.pptx, res, env).slice(0, 2);
     if (cs.length === 1) cs[0].draw(s, lx - 0.05, 3.3, lw + 0.05, 3.1);
     else if (cs.length === 2) { const w = (lw - 0.12) / 2; cs.forEach((c, i) => c.draw(s, lx - 0.05 + i * (w + 0.17), 3.3, w, 3.1)); }
-    // ---- right: highlights / concern / actions
+    // ---- right: highlights / concern / actions (+ Go to Green while Amber or Red)
     const rx = 6.7, rw = 5.45, top = 1.4, avail = 5.0;
     const secs = [["Key Highlights", bulletParas(res.highlights, 230)], ["Area of Concern", bulletParas(res.concern, 230)], ["Actions Underway", bulletParas(res.actions, 210)]];
+    if (res.rag === "Amber" || res.rag === "Red") secs.push(["Go to Green", bulletParas(res.goToGreen && res.goToGreen.length ? res.goToGreen : ["No plan recorded"], 210)]);
     let fs = 12;
     for (const cand of [13, 12, 11, 10.5, 10, 9.5, 9]) { fs = cand; if (secs.reduce((a, x) => a + 0.34 + textHeight(x[1], rw, cand), 0) <= avail) break; }
-    const need = secs.map((x) => 0.34 + textHeight(x[1], rw, fs)), tot = need.reduce((a, b) => a + b, 0), extra = Math.max(0, avail - tot) / 3;
+    const need = secs.map((x) => 0.34 + textHeight(x[1], rw, fs)), tot = need.reduce((a, b) => a + b, 0), extra = Math.max(0, avail - tot) / secs.length;
     let y = top;
     secs.forEach((x, i) => {
       heading(s, x[0], rx, y, rw);
@@ -186,6 +187,10 @@
     s.addTable(rows, { x: 0.74, y: 1.0, w: 11.51, colW: [2.2, 2.25, 0.5, 6.56], rowH: 0.36, valign: "middle" });
     s.addText("Overall", { x: 10.9, y: 0.38, w: 0.7, h: 0.25, fontSize: 10, bold: true, align: "right", margin: 0, valign: "middle", isTextBox: true });
     ragBox(s, ov.rag, 11.66, 0.38);
+    if (ov.rag === "Amber" || ov.rag === "Red") {
+      const plan = ov.goToGreen && ov.goToGreen.length ? ov.goToGreen.join(" ") : "No plan recorded";
+      s.addText(runs([{ text: "Overall — Go to Green: " + clip(plan, 300), bold: true }], 10.5), { x: 0.74, y: 5.85, w: 11.51, h: 0.6, margin: 0, valign: "top", isTextBox: true });
+    }
     return s;
   }
 
@@ -438,15 +443,16 @@
       for (let i = 0; i < sorted.length; i += 12) {
         const chunk = sorted.slice(i, i + 12);
         const s = newSlide(deck, `${prog} Portfolio Summary`, `${a.n} portfolios · ${a.rag.Green} Green · ${a.rag.Amber} Amber · ${a.rag.Red} Red`, { foot });
-        const body = [hdrRow(["Portfolio", "Overall", "Executed", "Open defects", "Availability", "Overdue milestones", "TSR over SLA", "High RAID", "Main concern"], { center: [1, 2, 3, 4, 5, 6, 7] })].concat(chunk.map((r) => {
+        const body = [hdrRow(["Portfolio", "Overall", "Executed", "Open defects", "Availability", "Overdue milestones", "TSR over SLA", "High RAID", "Main concern", "Go to Green"], { center: [1, 2, 3, 4, 5, 6, 7] })].concat(chunk.map((r) => {
           const g = (k) => r.all.byKey[k];
           const conc = r.all.scorecard.filter((x) => x.rag === "Red").concat(r.all.scorecard.filter((x) => x.rag === "Amber"))[0];
           const num = (v) => cellText(String(v), { align: "center", fontSize: 11 });
+          const gtg = conc ? (conc.goToGreen && conc.goToGreen.length ? clip(conc.goToGreen.join(" "), 40) : "No plan recorded") : "—";
           return [cellText(r.name, { bold: true }), ragCell(r.all.overall.rag), num(g("execution").empty ? "–" : N.pct(g("execution").detail.execPct)), num(g("dde").empty || !g("dde").detail.open ? 0 : g("dde").detail.open.length),
             num(g("environment").empty ? "–" : N.pct1(g("environment").detail.avail)), num(g("milestones").empty ? "–" : g("milestones").detail.overdue), num(g("tsr").detail && g("tsr").detail.over ? g("tsr").detail.over : 0),
-            num(g("raid").empty ? "–" : g("raid").detail.veryHigh + g("raid").detail.high), cellText(conc ? clip(conc.name + ": " + conc.position, 52) : "All Green", { fontSize: 10 })];
+            num(g("raid").empty ? "–" : g("raid").detail.veryHigh + g("raid").detail.high), cellText(conc ? clip(conc.name + ": " + conc.position, 40) : "All Green", { fontSize: 10 }), cellText(gtg, { fontSize: 10 })];
         }));
-        s.addTable(body, { x: 0.74, y: 1.3, w: 11.51, colW: [1.9, 0.75, 0.9, 0.95, 1.0, 1.15, 0.95, 0.85, 3.06], rowH: 0.5, valign: "middle" });
+        s.addTable(body, { x: 0.74, y: 1.3, w: 11.51, colW: [1.9, 0.75, 0.9, 0.95, 1.0, 1.15, 0.95, 0.85, 2.06, 1.0], rowH: 0.5, valign: "middle" });
       }
       const blob = await assemble(deck, prog + " — Programme overview");
       const name = "Programme_Overview_" + period.key + ".pptx";

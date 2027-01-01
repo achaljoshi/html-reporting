@@ -56,13 +56,27 @@
     return `<div class="sx-panel up"><h5>Updates <span class="tag excel" title="Typed on the Updates sheet of your workbook">From Excel</span><span class="up-n">${ups.length ? ups.length + (ups.length === 1 ? " point" : " points") : ""}</span></h5>${body}</div>`;
   };
 
+  // Go to Green panel: appears only while the KPI is Amber or Red. The plan text is the
+  // Commentary sheet's Go to Green column; with none recorded the panel says so plainly
+  // (and the Data Quality page flags the gap). A "worsened" badge marks a KPI that also
+  // dropped a band vs the previous period.
+  U.goToGreen = function (res) {
+    if (res.rag !== "Amber" && res.rag !== "Red") return "";
+    const tag = res.src && res.src.goToGreen === "excel" ? `<span class="tag excel" title="Written in the Commentary sheet of your workbook">From Excel</span>` : "";
+    const worse = res.prev && K.worsened(res.rag, res.prev.rag) ? `<span class="sx-change down">▼ Worsened vs last period (${res.prev.rag} → ${res.rag})</span>` : "";
+    const body = res.goToGreen && res.goToGreen.length
+      ? U.list(res.goToGreen)
+      : `<div class="sx-empty-note">No Go to Green plan recorded. Add one in the <b>Commentary</b> sheet of your workbook — KPI = ${ml(res.name)}, column <b>Go to Green</b> — so the path back to Green is on record.</div>`;
+    return `<div class="sx-panel gg"><h5>Go to Green ${tag}</h5>${worse}${body}</div>`;
+  };
+
   U.narrative = function (res) {
     const t = (k) => (res.src && res.src[k] === "excel" ? `<span class="tag excel" title="Written in the Commentary sheet of your workbook">From Excel</span>` : `<span class="tag" title="Drafted automatically from the numbers — add a row in the Commentary sheet to override">Auto-drafted</span>`);
     return `
       <div class="sx-panel hi"><h5>Key Highlights ${t("highlights")}${U.att(res.manual, "Commentary — " + res.name)}${res.snapAtt ? ATS.att.chip(res.snapAtt, "Weekly snapshot") : ""}</h5>${U.list(res.highlights)}</div>
       <div class="sx-panel co"><h5>Area of Concern ${t("concern")}</h5>${U.list(res.concern)}</div>
       <div class="sx-panel ac"><h5>Actions Underway ${t("actions")}</h5>${U.list(res.actions)}</div>
-      <div class="sx-panel ex"><h5>Executive Commentary ${t("exec")}</h5><p>${ml(res.exec || "—")}</p></div>${U.updates(res)}`;
+      <div class="sx-panel ex"><h5>Executive Commentary ${t("exec")}</h5><p>${ml(res.exec || "—")}</p></div>${U.goToGreen(res)}${U.updates(res)}`;
   };
 
   // generic slide wrapper

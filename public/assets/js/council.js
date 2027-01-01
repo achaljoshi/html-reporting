@@ -44,6 +44,16 @@
         </div>
         <div class="counts"><div><b style="color:#4ade80">${cnt.Green}</b><span>Green</span></div><div><b style="color:#fbbf24">${cnt.Amber}</b><span>Amber</span></div><div><b style="color:#f87171">${cnt.Red}</b><span>Red</span></div><div><b style="color:#98a2b3">${cnt.Grey}</b><span>N/A</span></div></div>
       </div>`;
+    // Go to Green for the Overall: a block under the hero while the Overall is Amber or Red,
+    // sourced from the Commentary "Overall" row's Go to Green column
+    let ovGtg = "";
+    if (ov.rag === "Amber" || ov.rag === "Red") {
+      const worse = prev && K.worsened(ov.rag, prev.overall.rag) ? `<span class="sx-change down">▼ Worsened vs ${ml(all.prevPeriod.short)} (${prev.overall.rag} → ${ov.rag})</span>` : "";
+      const body = ov.goToGreen && ov.goToGreen.length
+        ? U.list(ov.goToGreen)
+        : `<div class="sx-empty-note">No Go to Green plan recorded. Add one in the <b>Commentary</b> sheet of your workbook — KPI = Overall, column <b>Go to Green</b> — so the path back to Green is on record.</div>`;
+      ovGtg = `<div class="sx-panel gg" style="margin-top:14px"><h5>Go to Green — Overall</h5>${worse}${body}</div>`;
+    }
     // what changed
     let changes = "";
     if (prev) {
@@ -61,7 +71,7 @@
     const toggle = `<div class="toggle-pill" id="${env.prefix}sc-mode"><button data-m="tiles" class="${mode === "tiles" ? "active" : ""}">Tiles</button><button data-m="table" class="${mode === "table" ? "active" : ""}">Table</button></div>`;
     const html = `<article class="sx-slide" id="${env.prefix}slide-scorecard">
       <header class="sx-slide-head"><div><div class="sx-slide-eyebrow">${ml(o.eyebrow || "Overview")}</div><h3>${ml(o.title || "Overall Dashboard")}</h3><div class="sx-slide-sub">${ml(env.period.label)} · click any tile to open the KPI page</div></div>${toggle}</header>
-      ${hero}${changes}${tiles}
+      ${hero}${ovGtg}${changes}${tiles}
       <footer class="sx-slide-foot"><span>Source: ${ml(env.data.config.programName)} · data as of ${D.fmt(all.asOf)}${ATS.isSample() ? ' · <b style="color:#b54708">SAMPLE DATA</b>' : ""}</span>
         <span class="sx-foot-btns" data-export="${env.prefix}slide-scorecard"><button class="btn btn-outline btn-sm" data-act="copy">Copy as picture</button><button class="btn btn-outline btn-sm" data-act="png">Download PNG</button></span></footer></article>`;
     return {
@@ -114,6 +124,9 @@
 
   ATS.pages.checks = function (env) {
     const q = K.quality(env.data, env.all.asOf).concat(ATS.poap && ATS.poap.quality && ATS.store.poap ? ATS.poap.quality(ATS.store.poap) : []).concat(ATS.raid && ATS.raid.quality && env.raid ? ATS.raid.quality(env.raid) : []).concat(ATS.att && ATS.att.quality ? ATS.att.quality() : []);
+    // Go to Green gaps are judged on the period on screen (env.all), not inside K.quality:
+    // they need the computed RAGs, which only a computeAll for this period can give
+    K.goToGreenGaps(env.all).forEach((g) => q.push({ sheet: "Commentary", msg: `${g.name} is ${g.rag} for this period and has no Go to Green plan in the Commentary sheet — add a Go to Green entry for ${g.name} so the path back to Green is on record.` }));
     ((env.all && env.all.overall && env.all.overall.errored) || []).forEach((k) => q.push({ sheet: "KPI computation", msg: env.all.byKey[k].name + " failed to compute for this period — its tile shows “Error computing” and the overall RAG is held at Amber unless manually overridden." }));
     const d = env.data;
     const meta = ATS.store.meta;

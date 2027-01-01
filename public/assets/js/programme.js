@@ -110,6 +110,14 @@
       defects: { label: "Open defects", heads: ["Portfolio", "ID", "Summary", "Priority", "Status", "Age (WD)", "Owner"], get: (r) => { const a = kpi(r, "aging"); return a.empty ? [] : a.detail.open.map((x) => [r.name, U.raw(`<b>${ml(x.d.id)}</b>`), x.d.summary, x.d.priority, x.d.status, U.raw(`<b style="color:${x.days > 10 ? C.red : "inherit"}">${x.days}</b>`), x.d.owner]); } },
       milestones: { label: "Milestones at risk", heads: ["Portfolio", "Milestone", "Due", "Status", "Delay (days)"], get: (r) => { const m = kpi(r, "milestones"); return m.empty ? [] : m.detail.ev.filter((e) => e.status === "Overdue" || e.status === "Forecast Late" || e.rag === "Amber" || e.status === "Completed Late").map((e) => [r.name, e.m.name, D.fmt(e.m.due, false), U.raw(R.chip(e.rag, e.status)), e.delay || "—"]); } },
       raid: { label: "High RAID items", heads: ["Portfolio", "ID", "Item", "Rating", "Owner"], get: (r) => { const x = kpi(r, "raid"); if (x.empty) return []; const hi = (i) => i.rating === "High" || i.rating === "Very High"; return x.detail.risksOpen.filter(hi).map((i) => [r.name, U.raw(`<b>${ml(i.id)}</b>`), i.title, U.raw(ATS.raid.ratingChip(i.rating)), i.owner]).concat(x.detail.issuesOpen.filter(hi).map((i) => [r.name, U.raw(`<b>${ml(i.id)}</b>`), i.title, U.raw(ATS.raid.ratingChip(i.rating)), i.owner])); } },
+      gtg: { label: "Go to Green", heads: ["Portfolio", "KPI", "RAG", "Go to Green"], get: (r) => {
+        const plan = (lines) => (lines && lines.length ? lines.join(" ") : U.raw(`<b style="color:${C.red}">No plan recorded</b>`));
+        const out = [];
+        const ov = r.all.overall;
+        if (ov.rag === "Amber" || ov.rag === "Red") out.push([r.name, "Overall", U.raw(R.chip(ov.rag)), plan(ov.goToGreen)]);
+        r.all.items.filter((x) => x.rag === "Amber" || x.rag === "Red").forEach((x) => out.push([r.name, x.name, U.raw(R.chip(x.rag)), plan(x.goToGreen)]));
+        return out;
+      } },
     };
     const d = defs[st.reg];
     let data = [].concat(...rows.map(d.get)).filter((r) => !q || r.map((c) => (c && typeof c === "object" ? c.raw : c)).join(" ").toLowerCase().includes(q));
