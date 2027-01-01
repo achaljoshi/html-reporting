@@ -175,6 +175,7 @@
   var PLAN_REQ = ["id", "pillar", "topic", "type", "item", "start", "end"];
   var MS_COLS = {
     id: ["id"], pillar: ["pillar"], topic: ["topic"], name: ["milestone", "name", "title"], date: ["date", "milestone date"],
+    baseDate: ["baseline date", "baseline due date", "baseline"],
     type: ["type", "milestone type"], status: ["status"], notes: ["notes", "comments"]
   };
   var MS_REQ = ["name", "date", "type"];
@@ -352,7 +353,8 @@
       var id = str(cell(row, "id")) || ("MS-" + (r + 1));
       if (seen[id]) { var n = 2; while (seen[id + "~" + n]) n++; id = id + "~" + n; }
       seen[id] = 1;
-      out.push({ id: id, pillar: str(cell(row, "pillar")), topic: str(cell(row, "topic")), name: name, date: dateOut(dt.dn),
+      var bd = parseDateCell(cell(row, "baseDate"));
+      out.push({ id: id, pillar: str(cell(row, "pillar")), topic: str(cell(row, "topic")), name: name, date: dateOut(dt.dn), baseDate: dateOut(bd.dn),
         type: str(cell(row, "type")) || "Other", status: canonStatus(cell(row, "status")) || "Planned", notes: notes, row: r + 1 });
     }
     return out;

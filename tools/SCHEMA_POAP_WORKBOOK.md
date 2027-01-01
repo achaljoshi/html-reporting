@@ -26,7 +26,7 @@ Status list: `Not Started`,`In Progress`,`Complete`,`Delayed`,`On Hold`,`Dates T
 (Column O = scope text; R = Notes used for the EXAMPLE flag.)
 
 ### POAP_Milestones (header row 5)
-`A ID | B Pillar | C Topic | D Milestone | E Date | F Type | G Status | H Notes`   Type list: `SIT Start`,`SIT End`,`Sign-off / TCR`,`Environment`,`Dependency`,`Go-Live`,`Gate`,`Other`; Status: `Planned`,`Achieved`,`At Risk`,`Missed`.
+`A ID | B Pillar | C Topic | D Milestone | E Date | F Type | G Status | H Notes | I Baseline Date (optional)`   Type list: `SIT Start`,`SIT End`,`Sign-off / TCR`,`Environment`,`Dependency`,`Go-Live`,`Gate`,`Other`; Status: `Planned`,`Achieved`,`At Risk`,`Missed`. `Baseline Date` is optional: the originally agreed date, filled once and never changed — the roadmap draws a hollow ghost diamond at the baseline when the current Date has moved. Older workbooks without the column keep working.
 
 ### P2P_Matrix — point-to-point integration test matrix (header row 5)
 `A Flow ID | B Topic | C Sub Process | D System Path (use " → " between systems) | E Test No | F Parent Test | G Document | H Planned Date | I Status | J 2xx (success) | K 3xx (redirect) | L 4xx (client error) | M 5xx (server error) | N Notes`

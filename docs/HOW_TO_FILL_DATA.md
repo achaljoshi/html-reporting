@@ -156,6 +156,7 @@ Yellow = you type. Grey = calculated. The header text must stay exactly as in th
 |---|---|---|
 | Milestone, Topic, Owner | Name, topic (or Programme), owner role. | Test Completion Report, Programme (cross-cutting) |
 | Due Date | The agreed (baseline) date. | 2026-12-18 |
+| Baseline Due Date | Optional: the originally agreed date, filled once and never changed. Use it when the Due Date itself has had to move — the dashboard strikes the baseline through beside the current date and shows the slip (e.g. +14d). Leave it blank and the Due Date counts as the baseline. | 2026-12-18 |
 | Forecast Date | Optional: the current forecast if it has moved. | (blank) |
 | Completed Date | Fill when done. Completed after the Due Date = late. | (blank) |
 | Critical? | Yes for milestones that count towards "critical milestone delay". | No |
@@ -169,7 +170,7 @@ Columns: **Week Ending, Topic, Planned SIT Start, Overall RAG**, then for each o
 
 ### 5.8 Commentary — your own words (optional)
 
-One row per KPI per week: **Week Ending, KPI** (pick from the list), **Key Highlights, Area of Concern, Actions Underway, Executive Commentary**, optional **RAG Override** and **Current Position Override**. Put each bullet on its own line (Alt+Enter). Anything you type here replaces the auto-drafted text for that KPI and is labelled *From Excel* in the dashboard; blank fields keep the auto draft.
+One row per KPI per week: **Week Ending, KPI** (pick from the list), **Key Highlights, Area of Concern, Actions Underway, Executive Commentary**, optional **RAG Override** and **Current Position Override**, and optional **Go to Green** — what has to happen to bring this KPI (or *Overall*) back to Green. The Go to Green text appears as its own panel on the KPI page and in the PowerPoint pack whenever that KPI is Amber or Red; if an Amber/Red KPI has no Go to Green text, the Data Quality page flags it. (The header `Road to Green` is also accepted for this column.) Put each bullet on its own line (Alt+Enter). Anything you type here replaces the auto-drafted text for that KPI and is labelled *From Excel* in the dashboard; blank fields keep the auto draft.
 
 
 ### 5.8a Updates — your own points per KPI (optional)
@@ -214,7 +215,7 @@ Fill `ATS_POAP.xlsx` once and update dates and status as the plan moves. The das
 |---|---|---|
 | POAP_Config | setting | Program Name, Plan Start/End Date, **Status Date** (blank = today), Data Mode, Pillars and Activity Types with colours |
 | POAP_Plan | bar on the roadmap | ID, Pillar, Topic (swim-lane), Activity Type, Item, **Start, End**, **Baseline Start, Baseline End**, % Complete, Status, RAG, Owner, Depends On, Scope / Notes |
-| POAP_Milestones | milestone | ID, Pillar, Topic, Milestone, Date, Type (SIT Start, SIT End, Sign-off / TCR, Go-Live, Gate…), Status (Planned, Achieved, At Risk, Missed) |
+| POAP_Milestones | milestone | ID, Pillar, Topic, Milestone, Date, Type (SIT Start, SIT End, Sign-off / TCR, Go-Live, Gate…), Status (Planned, Achieved, At Risk, Missed), Baseline Date (optional — the originally agreed date, filled once and never changed; the roadmap draws a hollow diamond there when the Date has moved) |
 | P2P_Matrix | integration flow | Flow ID, Topic, Sub Process, **System Path** (`System A → System B → System C`), Test No, Planned Date, Status, results for 2xx / 3xx / 4xx / 5xx |
 
 
